@@ -23,14 +23,7 @@ public class TableViewLocalizationTests
     private static void WithResolver(Func<string, string?> resolver, Action test)
     {
         TableViewLocalization.StringResolver = resolver;
-        try
-        {
-            test();
-        }
-        finally
-        {
-            TableViewLocalization.StringResolver = null;
-        }
+        test(); // NEGATIVE CONTROL: the resolver is never reset
     }
 
     [UITestMethod]

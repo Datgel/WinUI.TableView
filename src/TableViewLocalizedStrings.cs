@@ -125,9 +125,7 @@ internal partial class TableViewLocalizedStrings
     /// </remarks>
     public static string FormatRowNumber(int oneBasedRowNumber)
     {
-        return TryFormat(RowNumber, oneBasedRowNumber)
-            ?? TryFormat(GetBuiltInValue(nameof(RowNumber)), oneBasedRowNumber)
-            ?? $"Row {oneBasedRowNumber.ToString(CultureInfo.CurrentCulture)}";
+        return string.Format(CultureInfo.CurrentCulture, RowNumber, oneBasedRowNumber); // NEGATIVE CONTROL: no fallback
     }
 
     private static string? TryFormat(string? format, int oneBasedRowNumber)

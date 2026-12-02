@@ -202,6 +202,10 @@ public partial class TableViewRow : ListViewItem
         }
 
         RowPresenter?.InvalidateMeasure(); // The cells presenter does not measure every time.
+        // Datgel DH-7125: nor arrange - and its arrange is the pass that builds the deferred cells now in view
+        // (HorizontalCulling.Apply). Uno 7 re-arranges a presenter whose measure was invalidated only when its size
+        // changed, so a recycled row the same size as before kept every deferred cell blank.
+        RowPresenter?.InvalidateArrange();
         TableView?.EnsureAlternateRowColors();
     }
 

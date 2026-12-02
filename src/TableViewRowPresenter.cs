@@ -36,6 +36,7 @@ public partial class TableViewRowPresenter : Control
     private Border? _indentPlaceholder;
     private ListViewItemPresenter? _itemPresenter;
     private long? _detailsPanelVisibilityCallbackToken;
+    private bool _templateApplied; // Datgel DH-7125: AttachTableView waits for OnApplyTemplate, which reads the table itself
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TableViewRowPresenter"/> class.
@@ -95,6 +96,38 @@ public partial class TableViewRowPresenter : Control
         SetRowDetailsVisibility();
         SetRowDetailsTemplate();
         SetGroupIndent();
+        _templateApplied = true;
+    }
+
+    /// <summary>
+    /// Datgel DH-7125 - takes the row's table when this presenter was templated while the row had none. The table is read
+    /// once, in <see cref="OnApplyTemplate"/>; a recycled row has none (ClearContainerForItemOverride) until
+    /// PrepareContainerForItemOverride's dispatched pass gives it back, and on Uno 7 the template can be applied in
+    /// between. Such a presenter kept a null table for good: no row header, no grid lines, no cells (EnsureCells needs the
+    /// table) and no horizontal culling pass (ArrangeOverride needs it), so a cell built later stayed DEFERRED (DH-2231)
+    /// with no element and no template - a blank row until a cell of it became current. Datgel Hub showed it after a
+    /// record delete re-laid the rows (hub-uitests 46699354431).
+    /// </summary>
+    internal void AttachTableView()
+    {
+        if (TableViewRow?.TableView is not { } tableView || ReferenceEquals(tableView, TableView) || !_templateApplied)
+            return;
+
+        TableView = tableView;
+        _rowHeader?.TableView = tableView;
+        _rowHeader?.TableViewRow = TableViewRow;
+
+        TableViewRow.EnsureCells();
+        EnsureGridLines();
+        SetRowHeaderBindings();
+        SetRowHeaderVisibility();
+        SetRowHeaderTemplate();
+        SetRowHeaderWidth();
+        SetRowDetailsVisibility();
+        SetRowDetailsTemplate();
+        SetGroupIndent();
+        InvalidateMeasure();
+        InvalidateArrange(); // the culling pass in ArrangeOverride builds the deferred cells now in view
     }
 
     /// <summary>

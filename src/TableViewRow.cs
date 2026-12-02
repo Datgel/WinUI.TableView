@@ -653,6 +653,9 @@ public partial class TableViewRow : ListViewItem
                 TableView.Columns.ColumnPropertyChanged += OnColumnPropertyChanged;
             }
 
+            // Datgel DH-7125: a presenter templated while this row had no table (a recycled container, whose table is
+            // given back in PrepareContainerForItemOverride's dispatched pass) takes it now.
+            RowPresenter?.AttachTableView();
             SyncCellsWithColumns();
         }
     }

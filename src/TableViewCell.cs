@@ -679,6 +679,9 @@ public partial class TableViewCell : ContentControl
             DeferTemplate(); // DH-2695: nor its template - neither is needed until it comes into view
             if (Content is not null)
                 Content = null;
+            // Datgel DH-7125: the row's next arrange is what builds a deferred cell that is (or comes) in view, so ask
+            // for one - on Uno 7 a measure invalidation alone does not re-arrange a presenter whose size is unchanged.
+            Row?.RowPresenter?.InvalidateArrange();
             return;
         }
 

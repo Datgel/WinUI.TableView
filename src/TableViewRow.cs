@@ -316,9 +316,27 @@ public partial class TableViewRow : ListViewItem
         // so the table is captured up front.
         if (TableView is not { } tableView || e.NewSize.Height == e.PreviousSize.Height) return;
 
-        if (tableView.CurrentCellSlot?.Row == Index || tableView.CurrentRowIndex == Index)
+        // Datgel DH-7749: scroll only when the change really left the current row less visible than it can be, and never
+        // while an earlier size-driven scroll is still running. Each ScrollRowIntoView asks the list's native ScrollIntoView,
+        // which recycles every realised row (and, with a UI Automation client attached, disconnects each recycled row's
+        // providers synchronously). A row taller than the viewer can never be WHOLE, so asking again on every re-measure
+        // fed itself: after a multi-row selection, resizing Hub's report picker through 0 px wide (rows capped at 344 DIP,
+        // a 328 DIP viewer) kept its UI thread busy for 25-50 s (Hub UI runs 48716198822, 48726453930).
+        var index = Index;
+        if ((tableView.CurrentCellSlot?.Row == index || tableView.CurrentRowIndex == index)
+            && !tableView.IsKeepingRowInView && tableView.RowNeedsKeepInView(this, e.NewSize.Height))
         {
-            _ = await tableView.ScrollRowIntoView(Index);
+            tableView.IsKeepingRowInView = true;
+            tableView.KeepInViewScrollCount++;
+            try
+            {
+                // Bounded, so a scroll whose ViewChanged never comes cannot leave the table refusing every later one.
+                await Task.WhenAny(tableView.ScrollRowIntoView(index), Task.Delay(1000));
+            }
+            finally
+            {
+                tableView.IsKeepingRowInView = false;
+            }
         }
 
         // Update the row positions in the TableView after the size change.

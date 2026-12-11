@@ -3028,6 +3028,53 @@ public partial class TableView : ListView
         return rowTopInViewer < -0.5 ? Math.Max(0d, verticalOffset + rowTopInViewer) : null;
     }
 
+    /// <summary>Datgel DH-7749: true while a row's size change is scrolling the current row into view (one at a time).</summary>
+    internal bool IsKeepingRowInView { get; set; }
+
+    /// <summary>Datgel DH-7749: how many size-driven keep-in-view scrolls this table has started (read by the tests).</summary>
+    internal int KeepInViewScrollCount { get; set; }
+
+    /// <summary>
+    /// Datgel DH-7749: whether <paramref name="row"/>, the current row, now <paramref name="rowHeight"/> DIP tall, needs a
+    /// scroll to stay in view. False when the table is not laid out (no width or no viewer) or the row is not in the viewer's
+    /// visual tree: there is nothing on screen to keep.
+    /// </summary>
+    internal bool RowNeedsKeepInView(TableViewRow row, double rowHeight)
+    {
+        if (_scrollViewer is not { } sv || ActualWidth <= 0 || sv.ActualWidth <= 0)
+            return false;
+        double top;
+        try
+        {
+            top = row.TransformToVisual(sv).TransformPoint(new Point(0, 0)).Y;
+        }
+        catch (ArgumentException)
+        {
+            return false; // a row the viewer no longer holds (recycled away mid-layout)
+        }
+        return KeepsRowInViewAfterResize(sv.ViewportHeight, top, rowHeight);
+    }
+
+    /// <summary>
+    /// Datgel DH-7749 - the keep-in-view rule after a current row changes height. A row WHOLLY inside the viewer needs no
+    /// scroll. Nor does a row TALLER than the viewer whose top is showing: it is already as visible as a row can be, and no
+    /// scroll can make it whole, so asking again on every re-measure never settled (the Hub report-picker freeze). Any other
+    /// row (its top above the viewer, its bottom pushed below it, or out of the viewer) is scrolled, as before.
+    /// </summary>
+    internal static bool KeepsRowInViewAfterResize(double viewportHeight, double rowTopInViewer, double rowHeight)
+    {
+        if (!(viewportHeight > 0) || !(rowHeight > 0))
+            return false;
+        // Half a DIP of slack, as RevealRowOffset: an aligned row can read a rounding hair outside.
+        const double slack = 0.5;
+        var topShows = rowTopInViewer >= -slack && rowTopInViewer < viewportHeight - slack;
+        if (topShows && rowTopInViewer + rowHeight <= viewportHeight + slack)
+            return false;
+        if (topShows && rowHeight > viewportHeight)
+            return false;
+        return true;
+    }
+
     /// <summary>
     /// Scrolls the specified row into view.
     /// </summary>

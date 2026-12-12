@@ -225,10 +225,40 @@ public partial class TableView : ListView
 
         if (SelectedItems?.Count == 1)
         {
-            // The items may change before the queued action runs, so the index is resolved then, not now.
-            var item = SelectedItem;
-            DispatcherQueue.TryEnqueue(async () => await ScrollRowIntoView(Items.IndexOf(item)));
+            QueueScrollToSelectedRow();
         }
+    }
+
+    private bool _selectionScrollQueued;
+
+    /// <summary>Datgel DH-7749: how many scrolls a selection change has started on this table (read by the tests).</summary>
+    internal int SelectionScrollCount { get; private set; }
+
+    /// <summary>
+    /// Datgel DH-7749: scrolls to the selected row once the selection has settled, at most one scroll per dispatcher turn.
+    /// Every change that left exactly one row selected used to queue its own scroll to THAT row. Rebuilding the items under
+    /// a two-row selection re-selects the rows one at a time, so each rebuild passes through "one selected": clearing the
+    /// search of Hub's report picker queued dozens, and running them bounced the list between two far-apart rows for 6 s
+    /// (39 scrolls, about 830 rows prepared; Hub UI runs 48932385780 and 48934285018).
+    /// </summary>
+    private void QueueScrollToSelectedRow()
+    {
+        if (_selectionScrollQueued) return;
+
+        _selectionScrollQueued = DispatcherQueue.TryEnqueue(async () =>
+        {
+            _selectionScrollQueued = false;
+
+            // The items and the selection may change before this runs, so both are read now: a selection that has
+            // become several rows, or none, names no one row to show.
+            if (SelectedItems?.Count != 1) return;
+
+            var index = Items.IndexOf(SelectedItem);
+            if (index < 0) return;
+
+            SelectionScrollCount++;
+            await ScrollRowIntoView(index);
+        });
     }
 
     /// <summary>

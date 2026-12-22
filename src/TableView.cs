@@ -283,9 +283,16 @@ public partial class TableView : ListView
     /// </summary>
     private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        var row = ContainerFromItem(sender) as TableViewRow;
-
-        row?.EnsureCellsStyle(default, sender);
+        // Datgel DH-7271: only a realised row has cells to restyle, so look among those. ContainerFromItem searches every item
+        // and, on Uno, builds a set of the panel's children, for each changed property of each item, on screen or not:
+        // 4,611 rows x 42 calculated fields held Hub's UI thread for 4.2 s, 3.6 s of it in that set and its collections.
+        for (var i = _rows.Count - 1; i >= 0; i--)
+        {
+            if (i < _rows.Count && _rows[i] is var row && ReferenceEquals(row.Content, sender))
+            {
+                row.EnsureCellsStyle(default, sender);
+            }
+        }
     }
 
     /// <inheritdoc/>

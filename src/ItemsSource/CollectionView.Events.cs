@@ -47,6 +47,7 @@ partial class CollectionView
     {
         if (_deferCounter > 0)
         {
+            _changedWhileDeferred = true;
             return;
         }
 

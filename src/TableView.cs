@@ -150,6 +150,7 @@ public partial class TableView : ListView
         }
     }
 #else
+        _collectionView.ReorderInPlace = TryReorderRealizedRows;
     }
 #endif
 

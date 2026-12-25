@@ -69,6 +69,8 @@ internal partial class CollectionView : ICollectionView, ISupportIncrementalLoad
     /// </summary>
     private void OnSortDescriptionsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        _sortingChanged = true;
+
         if (_deferCounter > 0) return;
 
         if (e.Action == NotifyCollectionChangedAction.Reset)
@@ -541,6 +543,7 @@ internal partial class CollectionView : ICollectionView, ISupportIncrementalLoad
     private void HandleSourceChanged()
     {
         var currentItem = CurrentItem;
+        var shown = GetItemsShownBeforeSorting();
         var items = GetFilteredSortedItems();
         _groupingSourceItems.Clear();
         _groupingSourceItems.AddRange(items);
@@ -558,7 +561,7 @@ internal partial class CollectionView : ICollectionView, ISupportIncrementalLoad
         RebuildFlatView();
 #endif
 
-        OnVectorChanged(new VectorChangedEventArgs(CollectionChange.Reset));
+        OnViewRebuilt(shown);
         MoveCurrentTo(currentItem);
     }
 
@@ -807,8 +810,11 @@ internal partial class CollectionView : ICollectionView, ISupportIncrementalLoad
     /// </summary>
     private void HandleSortChanged()
     {
+        object?[]? shown;
+
         if (SortDescriptions.Count > 0)
         {
+            shown = GetItemsShownBeforeSorting();
             _groupingSourceItems.Sort(this);
 
 #if WINDOWS
@@ -827,7 +833,7 @@ internal partial class CollectionView : ICollectionView, ISupportIncrementalLoad
             return;
         }
 
-        OnVectorChanged(new VectorChangedEventArgs(CollectionChange.Reset));
+        OnViewRebuilt(shown);
     }
 
     /// <summary>

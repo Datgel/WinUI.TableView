@@ -17,6 +17,9 @@
     <!-- Smaller, with no measurable change in sorting, filtering, copying or scrolling. -->
     <OptimizationPreference>Size</OptimizationPreference>
     <CsWinRTAotWarningLevel>2</CsWinRTAotWarningLevel>
+    <!-- DH-2532: signed with the library's key - its InternalsVisibleTo names this public key. -->
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)..\src\Datgel.WinUI.TableView.snk</AssemblyOriginatorKeyFile>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 

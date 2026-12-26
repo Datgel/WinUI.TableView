@@ -619,6 +619,13 @@ public partial class TableViewCell : ContentControl
             return false;
         }
 
+        // An application's single-element column has no editor, so an edit would leave IsEditing set with nothing to
+        // end it (Datgel DH-1223). The control's own two toggle columns edit through their display control.
+        if (Column is { UseSingleElement: true } and not (TableViewCheckBoxColumn or TableViewToggleSwitchColumn))
+        {
+            return false;
+        }
+
         var args = new TableViewBeginningEditEventArgs(this, Row?.Content, Column!, editingArgs);
         TableView?.OnBeginningEdit(args);
 

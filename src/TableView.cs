@@ -1202,6 +1202,18 @@ public partial class TableView : Control
         }
     }
 
+    // Datgel fork (DH-8706): the cell a move is still bringing into view, to give it the focus the table had.
+    private TableViewCellSlot? _slotAwaitingFocus;
+
+    /// <summary>
+    /// Gets whether the table has the focus and is about to give it to the cell at <paramref name="slot"/>. A Tab pressed
+    /// meanwhile, as after the last column, is for the table and must not take the focus out of it.
+    /// </summary>
+    private bool IsFocusOnItsWayTo(TableViewCellSlot slot)
+    {
+        return _slotAwaitingFocus == slot && this.IsFocusWithin();
+    }
+
     /// <summary>
     /// Moves to the next or previous cell on Tab. Returns <see langword="false"/> when the key is left to move
     /// focus out of the table: with Ctrl, without cells to step through, and past the first or last cell
@@ -1214,7 +1226,7 @@ public partial class TableView : Control
         var hasNext = !ctrlKey
             && CurrentCellSlot is { } slot
             && slot.IsValid(this)
-            && (isEditing || (!IsReadOnly && SelectionUnit is not TableViewSelectionUnit.Row && currentCell is not null && currentCell.IsFocusWithin()))
+            && (isEditing || (!IsReadOnly && SelectionUnit is not TableViewSelectionUnit.Row && (currentCell?.IsFocusWithin() is true || IsFocusOnItsWayTo(slot))))
             && TryGetNextTabSlot(slot, shiftKey, isEditing, TabNavigation is KeyboardNavigationMode.Cycle, out newSlot);
 
         if (isEditing && currentCell is not null)

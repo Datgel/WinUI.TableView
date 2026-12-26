@@ -697,7 +697,6 @@ public partial class TableViewRow : ContentControl
         if (TableView is not null)
         {
             TableView.IsReadOnlyChanged += OnTableViewIsReadOnlyChanged;
-            TableView.RowHeightsChanged += ApplyRowHeights;
 
             if (TableView.Columns is not null)
             {

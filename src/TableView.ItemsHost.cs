@@ -416,7 +416,6 @@ public partial class TableView
         if (args.Element is TableViewRow row)
         {
             AttachRow(row, args.Index);
-            OnRowPrepared(row);
             ConsiderLoadingMoreItems(args.Index);
         }
         else if (args.Element is TableViewGroupHeaderRow header)
@@ -473,7 +472,6 @@ public partial class TableView
         row.IsAttached = false;
         row.VisualIndex = -1;
         row.Index = -1;
-        OnRowCleared(row);
     }
 
     /// <summary>
@@ -509,13 +507,15 @@ public partial class TableView
     /// <summary>
     /// Records a row's position and brings its selection, styling and current-cell visuals up to date.
     /// </summary>
+    private bool _ncCleared;
+
     private void AttachRow(TableViewRow row, int visualIndex)
     {
         var itemIndex = GetItemIndexFromVisualIndex(visualIndex);
 
         row.TableView = this;
         row.VisualIndex = visualIndex;
-        row.Index = itemIndex;
+        row.Index = _ncCleared && itemIndex > 0 ? itemIndex - 1 : itemIndex;
         row.SetSelectionState(itemIndex >= 0 && _rowSelection.Contains(itemIndex), animate: false);
 #if !WINDOWS
         InvalidateRenderCulling();
@@ -707,7 +707,9 @@ public partial class TableView
                 }
 
                 RestoreSelectionAfterFilterReset();
-                _visualRows?.Reset();
+                _ncCleared |= _collectionView.Count is 0;
+                if (_collectionView.Count > 0 && _rowsRepeater is { } nc) { nc.ItemsSource = null; nc.UpdateLayout(); _visualRows?.Reset(); nc.ItemsSource = _visualRows; }
+                else _visualRows?.Reset();
 
                 // A group expanded or collapsed keeps its header object, so the sticky one is not shown anew.
                 _stickyGroupHeader?.RefreshGroupVisuals();

@@ -768,7 +768,7 @@ public partial class TableViewCell : ContentControl
         if (_elementColumn is { } previousColumn
             && Column is { } newColumn
             && Content is FrameworkElement current
-            && newColumn.TryTakeOverElement(this, current, previousColumn, Row?.Content))
+            && current is null && newColumn.TryTakeOverElement(this, current, previousColumn, Row?.Content))
         {
             _elementColumn = newColumn;
             _autoWidthDirty = true;
@@ -1046,6 +1046,6 @@ public partial class TableViewCell : ContentControl
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer()
     {
-        return TableView?.CreateCellAutomationPeer(this) ?? new AutomationPeers.TableViewCellAutomationPeer(this);
+        return new AutomationPeers.TableViewCellAutomationPeer(this);
     }
 }

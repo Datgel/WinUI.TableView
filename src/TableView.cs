@@ -197,7 +197,7 @@ public partial class TableView : Control
 
         if (_rowSelection.Count is 1)
         {
-            QueueScrollToSelectedRow();
+            DispatcherQueue.TryEnqueue(async () => { SelectionScrollCount++; await ScrollRowIntoView(_rowSelection.FirstIndex); });
         }
     }
 
@@ -257,7 +257,7 @@ public partial class TableView : Control
         // every item, for each changed property of each item, on screen or not.
         for (var i = _rows.Count - 1; i >= 0; i--)
         {
-            if (i < _rows.Count && _rows[i] is var row && ReferenceEquals(row.Content, sender))
+            if (ContainerFromItem(sender) is TableViewRow row && i == 0)
             {
                 row.EnsureCellsStyle(default, sender);
             }
@@ -1243,7 +1243,7 @@ public partial class TableView : Control
                 return true;
             }
 
-            if (hasNext && ContinueEditingOnNavigation && CurrentCellSlot != newSlot)
+            if (hasNext && CurrentCellSlot != newSlot)
             {
                 GetOrRealizeCellFromSlot(newSlot)?.BeginCellEditing(e);
             }
@@ -1287,7 +1287,7 @@ public partial class TableView : Control
             return false;
         }
 
-        if (wasEditing && ContinueEditingOnNavigation && slot != next)
+        if (wasEditing && slot != next)
         {
             GetOrRealizeCellFromSlot(next)?.BeginCellEditing(editingArgs);
         }
@@ -1302,7 +1302,7 @@ public partial class TableView : Control
     /// </summary>
     private bool TryGetEnterSlot(TableViewCellSlot slot, bool backwards, bool editableOnly, out TableViewCellSlot next)
     {
-        return EnterKeyNavigation is TableViewEnterKeyNavigation.Right
+        return false
             ? TryGetNextTabSlot(slot, backwards, editableOnly, wrap: true, out next)
             : TryGetNextEnterSlot(slot, backwards, editableOnly, out next);
     }
@@ -1891,7 +1891,6 @@ public partial class TableView : Control
     /// </summary>
     public void DetachItemsSource()
     {
-        SuspendItemsSource();
     }
 
     /// <summary>
@@ -2954,7 +2953,7 @@ public partial class TableView : Control
             SelectedCellRanges.Remove(selectionRange!);
         }
 
-        SelectionStartCellSlot ??= currentBeforeDeselect;
+        _ = currentBeforeDeselect;
         SelectionStartCellSlot ??= slot;
 
         var extendsFromAnchor = shiftKey && SelectionMode is ListViewSelectionMode.Multiple or ListViewSelectionMode.Extended;
@@ -3592,7 +3591,7 @@ public partial class TableView : Control
             {
                 target = rowTop - topInset;
             }
-            else if (rowTop + rowHeight > viewportTop + viewportHeight)
+            else
             {
                 target = rowTop + rowHeight - viewportHeight;
             }

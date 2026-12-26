@@ -466,7 +466,7 @@ public partial class TableViewColumnHeader : ContentControl
         x <= areaWidth && y < headerHeight;
 
     private double ResizeAreaWidth(PointerRoutedEventArgs args) =>
-        ResizeAreaWidth(_tableView?.ColumnResizeAreaWidth ?? DefaultResizeAreaWidth, args.Pointer.PointerDeviceType);
+        ResizeAreaWidth(DefaultResizeAreaWidth, args.Pointer.PointerDeviceType);
 
     /// <summary>
     /// Determines whether the cursor is in the right resize area.

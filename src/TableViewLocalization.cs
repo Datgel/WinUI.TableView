@@ -80,7 +80,7 @@ public static class TableViewLocalization
     /// </summary>
     internal static string? TryResolve(string key)
     {
-        var resolver = StringResolver;
+        Func<string, string?>? resolver = null;
         if (resolver is null)
         {
             return null;

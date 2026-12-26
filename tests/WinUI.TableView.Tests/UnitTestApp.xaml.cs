@@ -1,4 +1,4 @@
-﻿using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml;
 using Microsoft.VisualStudio.TestTools.UnitTesting.AppContainer;
 using System;
 
@@ -31,6 +31,13 @@ public partial class UnitTestApp : Application
     public UnitTestApp()
     {
         InitializeComponent();
+        if (Environment.GetEnvironmentVariable("DBG_LOG") is { Length: > 0 } log)
+        {
+            void Write(string s) { try { System.IO.File.AppendAllText(log, s + "\n"); } catch { } }
+            UnhandledException += (_, e) => Write("UNHANDLED " + e.Message + " " + e.Exception);
+            AppDomain.CurrentDomain.UnhandledException += (_, e) => Write("DOMAIN " + e.ExceptionObject);
+            AppDomain.CurrentDomain.FirstChanceException += (_, e) => Write("FC " + e.Exception.GetType() + " " + e.Exception.Message + "\n" + new System.Diagnostics.StackTrace(1));
+        }
     }
 
     /// <summary>

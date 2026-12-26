@@ -118,6 +118,27 @@ public class ReusedCellTests
         Assert.IsNotNull(tableView.ContainerFromIndex(4));
     }
 
+    private static async Task<TableViewRow> DbgRow()
+    {
+        var tableView = new PeerTableView { AutoGenerateColumns = false, ItemsSource = new[] { new Item { Text = "t" } } };
+        tableView.Columns.Add(new TableViewTextColumn { Header = "H", Binding = new Binding { Path = new PropertyPath(nameof(Item.Text)) } });
+        await UnitTestApp.Current.MainWindow.LoadTestContentAsync(tableView);
+        await SettleAsync();
+        return (TableViewRow)tableView.ContainerFromIndex(0)!;
+    }
+
+    [UITestMethod]
+    public async Task Dbg_a_shown() => Assert.IsNotNull(await DbgRow());
+
+    [UITestMethod]
+    public async Task Dbg_b_rowpeer() => Assert.IsNotNull(FrameworkElementAutomationPeer.CreatePeerForElement(await DbgRow()));
+
+    [UITestMethod]
+    public async Task Dbg_c_rowpattern() => Assert.IsNull(FrameworkElementAutomationPeer.CreatePeerForElement(await DbgRow()).GetPattern(PatternInterface.SelectionItem));
+
+    [UITestMethod]
+    public async Task Dbg_d_cellname() => Assert.AreEqual("my cell", FrameworkElementAutomationPeer.CreatePeerForElement((await DbgRow()).Cells[0]).GetName());
+
     [UITestMethod]
     public async Task The_application_may_supply_the_peers_of_rows_and_cells()
     {

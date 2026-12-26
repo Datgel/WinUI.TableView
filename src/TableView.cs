@@ -3067,7 +3067,19 @@ public partial class TableView : Control
 
         if (newSlot.HasValue)
         {
+            // Datgel fork (DH-8706): each move of the current cell runs this on its own, and a row far away takes several
+            // steps to reach. A move that a later one has replaced must stop, or it scrolls the table back and takes focus.
+            if (CurrentCellSlot != newSlot || await ScrollRowIntoView(newSlot.Value.Row) is null || CurrentCellSlot != newSlot)
+            {
+                return;
+            }
+
             var cell = await ScrollCellIntoView(newSlot.Value);
+
+            if (CurrentCellSlot != newSlot)
+            {
+                return;
+            }
 
             // Focus that was moved out of the table in the meantime is not taken back.
             var skipFocus = hadFocus && !this.IsFocusWithin();
@@ -3561,6 +3573,9 @@ public partial class TableView : Control
         return await ScrollVisualRowIntoView(GetVisualIndexFromItemIndex(index), alignToTop: false) as TableViewRow;
     }
 
+    /// <summary>The row or group header the latest scroll goes to.</summary>
+    private int _scrollingToVisualIndex = -1;
+
     /// <summary>
     /// Scrolls the row or group header at a visual index into view, to the top of the viewport when
     /// <paramref name="alignToTop"/> is set and by the shortest distance otherwise.
@@ -3572,6 +3587,8 @@ public partial class TableView : Control
         {
             return null;
         }
+
+        _scrollingToVisualIndex = visualIndex;
 
         // A sticky group header covers the top of the viewport, so a row brought in from above has to stop just
         // below it rather than underneath it.
@@ -3660,6 +3677,12 @@ public partial class TableView : Control
 
         for (var attempt = 0; attempt < 10; attempt++)
         {
+            // Datgel fork (DH-8706): a later scroll to another row wins; two of them would pull the table back and forth.
+            if (_scrollingToVisualIndex != visualIndex)
+            {
+                return null;
+            }
+
             if (RealizedRows.Get(visualIndex) is { } row && RealizedRows.TryGetBounds(visualIndex, out var rowTop, out var rowHeight))
             {
                 rowTop += Padding.Top;

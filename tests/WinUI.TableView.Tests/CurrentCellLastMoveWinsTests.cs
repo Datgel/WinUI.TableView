@@ -5,6 +5,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.VisualStudio.TestTools.UnitTesting.AppContainer;
 using System.Linq;
 using System.Threading.Tasks;
+using WinUI.TableView.Extensions;
 
 namespace WinUI.TableView.Tests;
 
@@ -63,6 +64,30 @@ public class CurrentCellLastMoveWinsTests
         tableView.CurrentCellSlot = first;
 
         await AssertSettledAtAsync(tableView, first);
+    }
+
+    [UITestMethod]
+    public async Task Tab_BeforeTheNextCellHasTheFocus_MovesOnInTheTable()
+    {
+        var tableView = await CreateTableViewAsync();
+        tableView.CurrentCellSlot = new TableViewCellSlot(0, 0);
+        await Task.Delay(200);
+        Assert.IsTrue(tableView.IsFocusWithin(), "Precondition: the table has the focus");
+
+        // The last column is out of view, so its cell gets the focus only after a scroll.
+        var last = new TableViewCellSlot(0, ColumnCount - 1);
+        tableView.CurrentCellSlot = last;
+        Assert.IsFalse(tableView.GetCellFromSlot(last)?.IsFocusWithin() is true, "Precondition: the focus is still on its way");
+
+        for (var column = 0; column < 3; column++)
+        {
+            Assert.IsTrue(tableView.HandleTabKey(new RoutedEventArgs(), tableView.GetCellFromSlot(tableView.CurrentCellSlot!.Value), shiftKey: false, ctrlKey: false));
+            Assert.AreEqual(new TableViewCellSlot(1, column), tableView.CurrentCellSlot);
+        }
+
+        await Task.Delay(1000);
+
+        Assert.AreEqual(new TableViewCellSlot(1, 2), (FocusManager.GetFocusedElement(tableView.XamlRoot!) as TableViewCell)?.Slot, "The focus left the table.");
     }
 
     private static async Task AssertSettledAtAsync(TableView tableView, TableViewCellSlot slot)

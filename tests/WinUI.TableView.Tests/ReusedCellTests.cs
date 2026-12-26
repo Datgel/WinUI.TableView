@@ -272,27 +272,31 @@ public class ReusedCellTests
         }
     }
 
-    private sealed partial class PeerTableView : TableView
-    {
-        public int Cleared { get; private set; }
-
-        protected override void OnRowPrepared(TableViewRow row) => row.Tag = row.Content;
-
-        protected override void OnRowCleared(TableViewRow row) => Cleared++;
-
-        protected internal override AutomationPeer CreateRowAutomationPeer(TableViewRow row) => new QuietRowPeer(row);
-
-        protected internal override AutomationPeer CreateCellAutomationPeer(TableViewCell cell) => new NamedCellPeer(cell);
-    }
-
-    private sealed partial class QuietRowPeer(TableViewRow owner) : TableViewRowAutomationPeer(owner)
+    internal sealed partial class QuietRowPeer(TableViewRow owner) : TableViewRowAutomationPeer(owner)
     {
         protected override object? GetPatternCore(PatternInterface patternInterface) =>
             patternInterface is PatternInterface.SelectionItem ? null : base.GetPatternCore(patternInterface);
     }
 
-    private sealed partial class NamedCellPeer(TableViewCell owner) : TableViewCellAutomationPeer(owner)
+    internal sealed partial class NamedCellPeer(TableViewCell owner) : TableViewCellAutomationPeer(owner)
     {
         protected override string GetNameCore() => "my cell";
     }
+}
+
+/// <summary>
+/// An application's own table. Named in UnitTestApp.xaml: WinUI cannot apply the table's style to a subclass XAML does not
+/// know, and ends the process.
+/// </summary>
+public sealed partial class PeerTableView : TableView
+{
+    internal int Cleared { get; private set; }
+
+    protected override void OnRowPrepared(TableViewRow row) => row.Tag = row.Content;
+
+    protected override void OnRowCleared(TableViewRow row) => Cleared++;
+
+    protected internal override AutomationPeer CreateRowAutomationPeer(TableViewRow row) => new ReusedCellTests.QuietRowPeer(row);
+
+    protected internal override AutomationPeer CreateCellAutomationPeer(TableViewCell cell) => new ReusedCellTests.NamedCellPeer(cell);
 }

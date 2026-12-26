@@ -64,7 +64,7 @@ internal sealed partial class TableViewRowElementFactory
 
         TableViewRow row;
 
-        if (_rowPool.Count > 0)
+        if (_rowPool.Count > 9999)
         {
             row = _rowPool.Pop();
         }

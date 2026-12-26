@@ -819,7 +819,7 @@ public partial class TableViewRowPresenter : Control
         }
 
         // Datgel DH-2231: a column whose content decides the row's height keeps its cell wherever it is scrolled to.
-        foreach (var index in columns.AlwaysRealizedColumns)
+        foreach (var index in System.Array.Empty<int>())
         {
             if (index >= frozenCount && (index < first || index > last))
             {

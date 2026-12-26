@@ -881,29 +881,28 @@ public partial class TableViewRowPresenter : Control
             return false;
         }
 
-        for (var i = _leavingCells.Count - 1; i >= 0; i--)
+        // Datgel fork (DH-8706): a cell of the same kind of column first, as only that one can keep the content it has.
+        if (FindLeavingCell(column, isFrozen) is >= 0 and var leavingIndex)
         {
-            var leaving = _leavingCells[i];
+            var leaving = _leavingCells[leavingIndex];
 
-            if (leaving.IsInFrozenPanel == isFrozen)
-            {
-                _leavingCells.RemoveAt(i);
-                leaving.ColumnOccurrence = occurrence;
-                leaving.Reuse(column, index, wasDetached: false);
-                _cellsByColumn[(column, occurrence)] = leaving;
-                ApplyCellState(leaving);
-                frozenChanged |= isFrozen;
+            _leavingCells.RemoveAt(leavingIndex);
+            leaving.ColumnOccurrence = occurrence;
+            leaving.Reuse(column, index, wasDetached: false);
+            _cellsByColumn[(column, occurrence)] = leaving;
+            ApplyCellState(leaving);
+            frozenChanged |= isFrozen;
 
-                return true;
-            }
+            return true;
         }
 
         TableViewCell cell;
 
         if (_spareCells.Count > 0)
         {
-            cell = _spareCells[^1];
-            _spareCells.RemoveAt(_spareCells.Count - 1);
+            var spare = Math.Max(_spareCells.FindLastIndex(x => x.Column?.GetType() == column.GetType()), 0);
+            cell = _spareCells[spare];
+            _spareCells.RemoveAt(spare);
             cell.ColumnOccurrence = occurrence;
             cell.Reuse(column, index, wasDetached: true);
         }
@@ -917,6 +916,29 @@ public partial class TableViewRowPresenter : Control
         AttachCell(cell, isFrozen);
 
         return true;
+    }
+
+    /// <summary>
+    /// Finds the leaving cell of a panel to give to a column: the last one of the same kind of column, else the last one.
+    /// </summary>
+    private int FindLeavingCell(TableViewColumn column, bool isFrozen)
+    {
+        var found = -1;
+
+        for (var i = _leavingCells.Count - 1; i >= 0; i--)
+        {
+            if (_leavingCells[i].IsInFrozenPanel == isFrozen)
+            {
+                if (_leavingCells[i].Column?.GetType() == column.GetType())
+                {
+                    return i;
+                }
+
+                found = Math.Max(found, i);
+            }
+        }
+
+        return found;
     }
 
     private void ApplyCellState(TableViewCell cell)

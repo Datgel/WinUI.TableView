@@ -1481,13 +1481,24 @@ public partial class TableView
 
         // Read before CurrentCellChanged is raised: a handler may move focus out of the table.
         var hadFocus = tableView._hadFocusBeforeSelection ?? tableView.IsFocusWithin();
+        tableView._slotAwaitingFocus = hadFocus ? e.NewValue as TableViewCellSlot? : null;
 
         tableView.OnCurrentCellChanged(e);
 
         var oldSlot = e.OldValue as TableViewCellSlot?;
         var newSlot = e.NewValue as TableViewCellSlot?;
 
-        await tableView.OnCurrentCellChanged(oldSlot, newSlot, hadFocus);
+        try
+        {
+            await tableView.OnCurrentCellChanged(oldSlot, newSlot, hadFocus);
+        }
+        finally
+        {
+            if (tableView._slotAwaitingFocus == newSlot)
+            {
+                tableView._slotAwaitingFocus = null;
+            }
+        }
     }
 
     /// <summary>

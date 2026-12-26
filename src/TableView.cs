@@ -3090,6 +3090,12 @@ public partial class TableView : Control
                 cell?.Focus(FocusState.Programmatic);
             }
 
+            // Datgel fork (DH-8706): the cell the focus came from was kept while it had it.
+            if (oldSlot.HasValue)
+            {
+                (ContainerFromIndex(oldSlot.Value.Row) as TableViewRow)?.SyncCells();
+            }
+
             // Datgel DH-616: a BeginEditAsync call that moved the current cell starts its edit here, once the cell is
             // in view and focused, so the editor is the last thing to take focus.
             if (_pendingEdit is { } pending && pending.Slot == newSlot.Value)

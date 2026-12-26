@@ -65,6 +65,34 @@ public class CurrentCellLastMoveWinsTests
         await AssertSettledAtAsync(tableView, first);
     }
 
+    [UITestMethod]
+    public async Task MovingFarAlongARow_NeverGivesTheFocusToAnotherControl()
+    {
+        var tableView = await CreateTableViewAsync();
+        tableView.CurrentCellSlot = new TableViewCellSlot(0, 0);
+        await Task.Delay(200);
+        Assert.IsInstanceOfType<TableViewCell>(FocusManager.GetFocusedElement(tableView.XamlRoot!), "Precondition: a cell has the focus");
+
+        var left = 0;
+        tableView.LosingFocus += (_, e) =>
+        {
+            if (e.NewFocusedElement is not TableViewCell)
+            {
+                left++;
+            }
+        };
+
+        foreach (var column in new[] { ColumnCount - 1, 0, ColumnCount / 2, ColumnCount - 1, 0 })
+        {
+            tableView.CurrentCellSlot = new TableViewCellSlot(0, column);
+            await Task.Delay(200);
+
+            Assert.AreEqual(0, left, $"The focus left the cells on the way to column {column}.");
+            Assert.AreEqual(new TableViewCellSlot(0, column), (FocusManager.GetFocusedElement(tableView.XamlRoot!) as TableViewCell)?.Slot);
+            Assert.IsTrue(((TableViewRow)tableView.ContainerFromIndex(0)!).Cells.Count < ColumnCount, "The row still gives up cells out of view.");
+        }
+    }
+
     private static async Task AssertSettledAtAsync(TableView tableView, TableViewCellSlot slot)
     {
         await Task.Delay(1000);

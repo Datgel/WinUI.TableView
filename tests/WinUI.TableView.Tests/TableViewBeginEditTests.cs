@@ -72,6 +72,22 @@ public class TableViewBeginEditTests
     }
 
     [UITestMethod]
+    public async Task AnApplicationsSingleElementColumn_IsNeverPutIntoEdit()
+    {
+        var tableView = await CreateTableViewAsync();
+        var slot = new TableViewCellSlot(0, 0);
+        tableView.Columns[0].UseSingleElement = true;
+        tableView.CurrentCellSlot = slot;
+        await Task.Delay(100);
+
+        // F2 and Enter call the cell itself, past the check BeginEditAsync makes.
+        Assert.IsFalse(tableView.GetCellFromSlot(slot)!.BeginCellEditing(new RoutedEventArgs()));
+
+        Assert.IsFalse(tableView.IsEditing);
+        Assert.IsTrue(await tableView.BeginEditAsync(new TableViewCellSlot(0, 1)), "the next column must still edit");
+    }
+
+    [UITestMethod]
     public async Task BeginEditAsync_OnTheCellAlreadyBeingEdited_ReturnsFalseAndKeepsEditing()
     {
         var tableView = await CreateTableViewAsync();

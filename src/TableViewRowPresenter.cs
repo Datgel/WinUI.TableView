@@ -783,7 +783,7 @@ public partial class TableViewRowPresenter : Control
         foreach (var cell in Cells)
         {
             var index = cell.Column is { } column ? columns.GetVisibleColumnIndex(column, cell.ColumnOccurrence) : -1;
-            var isWanted = index >= 0 && (index < frozenCount || (index >= first && index <= last) || index == pinned || column.AlwaysRealizeElement);
+            var isWanted = index >= 0 && (index < frozenCount || (index >= first && index <= last) || index == pinned || cell.Column!.AlwaysRealizeElement);
 
             if (!isWanted || cell.IsInFrozenPanel != (index < frozenCount))
             {

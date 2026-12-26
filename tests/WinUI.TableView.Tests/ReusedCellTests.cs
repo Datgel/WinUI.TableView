@@ -135,6 +135,30 @@ public class ReusedCellTests
     }
 
     [UITestMethod]
+    public async Task The_application_is_told_of_every_row_that_starts_or_stops_showing_an_item()
+    {
+        var items = Enumerable.Range(0, 200).Select(i => new Item { Text = $"t{i}" }).ToList();
+        var tableView = new PeerTableView { AutoGenerateColumns = false, Height = 300, RowHeight = 40, ItemsSource = items };
+        tableView.Columns.Add(new TableViewTextColumn { Header = "H", Binding = new Binding { Path = new PropertyPath(nameof(Item.Text)) } });
+        await UnitTestApp.Current.MainWindow.LoadTestContentAsync(tableView);
+        await SettleAsync();
+        AssertShownRowsAreTagged(tableView);
+
+        await tableView.ScrollRowIntoView(199);
+        await SettleAsync();
+
+        AssertShownRowsAreTagged(tableView);
+        Assert.IsTrue(tableView.Cleared > 0, "no row was reported as leaving.");
+        Assert.IsNotNull(tableView.ContainerFromIndex(199));
+
+        static void AssertShownRowsAreTagged(TableView tableView)
+        {
+            foreach (var row in tableView.Rows.Where(r => r.Index >= 0))
+                Assert.AreSame(row.Content, row.Tag, $"row {row.Index} was reused without being told of.");
+        }
+    }
+
+    [UITestMethod]
     public void A_header_built_from_elements_is_never_named_by_its_type()
     {
         var header = new Grid();
@@ -250,6 +274,12 @@ public class ReusedCellTests
 
     private sealed partial class PeerTableView : TableView
     {
+        public int Cleared { get; private set; }
+
+        protected override void OnRowPrepared(TableViewRow row) => row.Tag = row.Content;
+
+        protected override void OnRowCleared(TableViewRow row) => Cleared++;
+
         protected internal override AutomationPeer CreateRowAutomationPeer(TableViewRow row) => new QuietRowPeer(row);
 
         protected internal override AutomationPeer CreateCellAutomationPeer(TableViewCell cell) => new NamedCellPeer(cell);

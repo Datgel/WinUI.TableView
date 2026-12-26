@@ -416,6 +416,7 @@ public partial class TableView
         if (args.Element is TableViewRow row)
         {
             AttachRow(row, args.Index);
+            OnRowPrepared(row);
             ConsiderLoadingMoreItems(args.Index);
         }
         else if (args.Element is TableViewGroupHeaderRow header)
@@ -472,7 +473,21 @@ public partial class TableView
         row.IsAttached = false;
         row.VisualIndex = -1;
         row.Index = -1;
+        OnRowCleared(row);
     }
+
+    /// <summary>
+    /// Called each time a row has been given an item to show. Rows are reused, so what an application sets on one
+    /// here must be set for every item. It runs inside a layout pass.
+    /// </summary>
+    /// <param name="row">The row; its <see cref="ContentControl.Content"/> is the item.</param>
+    protected virtual void OnRowPrepared(TableViewRow row) { }
+
+    /// <summary>
+    /// Called when a row no longer shows an item. The row may be used again for another one.
+    /// </summary>
+    /// <param name="row">The row.</param>
+    protected virtual void OnRowCleared(TableViewRow row) { }
 
     /// <summary>
     /// Re-indexes a realized row after an insertion or removal shifted it.

@@ -244,7 +244,7 @@ public class TableViewKeyboardNavigationTests
     {
         foreach (var (row, column) in expected)
         {
-            Assert.IsTrue(tableView.IsCellInSelection(new TableViewCellSlot(row, column)), $"cell ({row}, {column}) should be selected");
+            Assert.IsTrue(tableView.SelectedCells.Contains(new TableViewCellSlot(row, column)), $"cell ({row}, {column}) should be selected");
         }
 
         Assert.AreEqual(expected.Length, tableView.SelectedCells.Count, "selected cell count");

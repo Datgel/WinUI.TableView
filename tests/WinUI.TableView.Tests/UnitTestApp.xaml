@@ -14,6 +14,9 @@
             <Style x:Key="BoldNumberElementStyle" TargetType="TextBlock" BasedOn="{StaticResource DefaultTableViewNumberTextBlockElementStyle}">
                 <Setter Property="FontWeight" Value="Bold" />
             </Style>
+
+            <!-- Makes the type known to XAML; see PeerTableView. -->
+            <Style x:Key="PeerTableViewStyle" TargetType="local:PeerTableView" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

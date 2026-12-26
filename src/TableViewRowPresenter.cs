@@ -783,7 +783,7 @@ public partial class TableViewRowPresenter : Control
         foreach (var cell in Cells)
         {
             var index = cell.Column is { } column ? columns.GetVisibleColumnIndex(column, cell.ColumnOccurrence) : -1;
-            var isWanted = index >= 0 && (index < frozenCount || (index >= first && index <= last) || index == pinned);
+            var isWanted = index >= 0 && (index < frozenCount || (index >= first && index <= last) || index == pinned || cell.Column!.AlwaysRealizeElement);
 
             if (!isWanted || cell.IsInFrozenPanel != (index < frozenCount))
             {
@@ -816,6 +816,15 @@ public partial class TableViewRowPresenter : Control
         if (pinned >= frozenCount && pinned < count)
         {
             changed |= EnsureCell(visibleColumns[pinned], pinned, isFrozen: false, ref frozenChanged);
+        }
+
+        // Datgel DH-2231: a column whose content decides the row's height keeps its cell wherever it is scrolled to.
+        foreach (var index in columns.AlwaysRealizedColumns)
+        {
+            if (index >= frozenCount && (index < first || index > last))
+            {
+                changed |= EnsureCell(visibleColumns[index], index, isFrozen: false, ref frozenChanged);
+            }
         }
 
         // Cells no column took over.

@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
@@ -196,6 +197,9 @@ public partial class TableViewRowAutomationPeer : FrameworkElementAutomationPeer
         return column.Header switch
         {
             string s => s,
+            // Datgel DH-8706: a header built from elements is named by the application, never by its type.
+            UIElement element => AutomationProperties.GetName(element) is { Length: > 0 } name ? name
+                : column.HeaderControl is { } header ? AutomationProperties.GetName(header) : string.Empty,
             { } obj => obj.ToString() ?? string.Empty,
             _ => string.Empty
         };

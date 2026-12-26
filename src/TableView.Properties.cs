@@ -209,6 +209,16 @@ public partial class TableView
     public static readonly DependencyProperty UseRightClickForColumnFilterProperty = DependencyProperty.Register(nameof(UseRightClickForColumnFilter), typeof(bool), typeof(TableView), new PropertyMetadata(false));
 
     /// <summary>
+    /// Identifies the EnterKeyNavigation dependency property.
+    /// </summary>
+    public static readonly DependencyProperty EnterKeyNavigationProperty = DependencyProperty.Register(nameof(EnterKeyNavigation), typeof(TableViewEnterKeyNavigation), typeof(TableView), new PropertyMetadata(TableViewEnterKeyNavigation.Down));
+
+    /// <summary>
+    /// Identifies the ContinueEditingOnNavigation dependency property.
+    /// </summary>
+    public static readonly DependencyProperty ContinueEditingOnNavigationProperty = DependencyProperty.Register(nameof(ContinueEditingOnNavigation), typeof(bool), typeof(TableView), new PropertyMetadata(true));
+
+    /// <summary>
     /// Identifies the VerticalOffset dependency property.
     /// </summary>
     public static readonly DependencyProperty VerticalOffsetProperty = DependencyProperty.Register(nameof(VerticalOffset), typeof(double), typeof(TableView), new PropertyMetadata(0d));
@@ -272,6 +282,11 @@ public partial class TableView
     /// Identifies the ColumnResizeMode dependency property.
     /// </summary>
     public static readonly DependencyProperty ColumnResizeModeProperty = DependencyProperty.Register(nameof(ColumnResizeMode), typeof(TableViewColumnResizeMode), typeof(TableView), new PropertyMetadata(TableViewColumnResizeMode.Live));
+
+    /// <summary>
+    /// Identifies the ColumnResizeAreaWidth dependency property.
+    /// </summary>
+    public static readonly DependencyProperty ColumnResizeAreaWidthProperty = DependencyProperty.Register(nameof(ColumnResizeAreaWidth), typeof(double), typeof(TableView), new PropertyMetadata(TableViewColumnHeader.DefaultResizeAreaWidth));
 
     /// <summary>
     /// Identifies the FrozenColumnCount dependency property.
@@ -992,6 +1007,38 @@ public partial class TableView
     {
         get => (TableViewColumnResizeMode)GetValue(ColumnResizeModeProperty);
         set => SetValue(ColumnResizeModeProperty, value);
+    }
+
+    /// <summary>
+    /// Gets or sets where the Enter key moves the current cell: below (the default), or to the next cell to the
+    /// right, wrapping to the next row.
+    /// </summary>
+    public TableViewEnterKeyNavigation EnterKeyNavigation
+    {
+        get => (TableViewEnterKeyNavigation)GetValue(EnterKeyNavigationProperty);
+        set => SetValue(EnterKeyNavigationProperty, value);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether Tab or Enter pressed while editing a cell begins editing the
+    /// cell it moves to. The default is <see langword="true"/>. When <see langword="false"/>, the edit is
+    /// committed and the next cell is only made current and selected, as in a spreadsheet.
+    /// </summary>
+    public bool ContinueEditingOnNavigation
+    {
+        get => (bool)GetValue(ContinueEditingOnNavigationProperty);
+        set => SetValue(ContinueEditingOnNavigationProperty, value);
+    }
+
+    /// <summary>
+    /// Gets or sets how far, in device-independent pixels, the column-resize grip reaches into the header on EACH
+    /// side of a column boundary for a mouse or pen (default 4). A touch contact always gets at least 8. Values
+    /// below 1 are treated as 1.
+    /// </summary>
+    public double ColumnResizeAreaWidth
+    {
+        get => (double)GetValue(ColumnResizeAreaWidthProperty);
+        set => SetValue(ColumnResizeAreaWidthProperty, value);
     }
 
     /// <summary>

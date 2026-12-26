@@ -13,4 +13,21 @@ public partial class TableView
     {
         return new TableViewAutomationPeer(this);
     }
+
+    /// <summary>
+    /// Creates the UI Automation peer of a row. An application overrides this to describe its rows itself
+    /// (Datgel DH-1450): one whose table selects cells may withhold a row's <c>SelectionItem</c> pattern.
+    /// </summary>
+    protected internal virtual AutomationPeer CreateRowAutomationPeer(TableViewRow row)
+    {
+        return new TableViewRowAutomationPeer(row);
+    }
+
+    /// <summary>
+    /// Creates the UI Automation peer of a cell. An application overrides this to describe its cells itself.
+    /// </summary>
+    protected internal virtual AutomationPeer CreateCellAutomationPeer(TableViewCell cell)
+    {
+        return new TableViewCellAutomationPeer(cell);
+    }
 }

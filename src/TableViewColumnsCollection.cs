@@ -128,6 +128,7 @@ public partial class TableViewColumnsCollection : DependencyObjectCollection, IT
     {
         _visibleColumns = null;
         _visibleColumnIndexes = null;
+        _alwaysRealizedColumns = null;
         InvalidateColumnOffsets();
     }
 
@@ -137,6 +138,14 @@ public partial class TableViewColumnsCollection : DependencyObjectCollection, IT
         _estimatedColumnOffsets = null;
         LayoutVersion++;
     }
+
+    private int[]? _alwaysRealizedColumns;
+
+    /// <summary>
+    /// Gets the visible indexes of the columns that keep a cell in every row (Datgel DH-2231).
+    /// </summary>
+    internal int[] AlwaysRealizedColumns => _alwaysRealizedColumns
+        ??= [.. Enumerable.Range(0, VisibleColumns.Count).Where(i => VisibleColumns[i].AlwaysRealizeElement)];
 
     /// <summary>
     /// Gets a number that changes whenever the visible columns, their order or their widths change.
@@ -334,7 +343,7 @@ public partial class TableViewColumnsCollection : DependencyObjectCollection, IT
     /// </summary>
     internal void HandleColumnPropertyChanged(TableViewColumn column, string propertyName)
     {
-        if (propertyName is nameof(TableViewColumn.Visibility) or nameof(TableViewColumn.Order))
+        if (propertyName is nameof(TableViewColumn.Visibility) or nameof(TableViewColumn.Order) or nameof(TableViewColumn.AlwaysRealizeElement))
         {
             InvalidateVisibleColumns();
         }

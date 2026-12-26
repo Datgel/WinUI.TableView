@@ -167,8 +167,10 @@ public partial class TableViewCell : ContentControl
             return;
         }
 
-        // A column sized by its cells needs every cell's natural width, seen or not.
+        // A column sized by its cells needs every cell's natural width, seen or not, and one that decides the row's
+        // height needs its content laid out (Datgel DH-2231).
         var defer = !isNearView
+            && Column?.AlwaysRealizeElement is not true
             && !(Column is { Width.IsAuto: true }
                  && (Column.ColumnAutoWidthMode ?? TableView?.ColumnAutoWidthMode)
                     is TableViewColumnAutoWidthMode.Cells or TableViewColumnAutoWidthMode.Both);
@@ -637,6 +639,7 @@ public partial class TableViewCell : ContentControl
         var editingElement = SetEditingElement();
         if (!ReferenceEquals(Content, editingElement))
         {
+            _elementColumn = null;
             Content = editingElement;
         }
 
@@ -756,6 +759,18 @@ public partial class TableViewCell : ContentControl
         {
             textBlock.SetBinding(TextBlock.TextProperty, textColumn.Binding);
             SetElementStyle(textBlock, textStyle);
+            _elementColumn = textColumn;
+            _autoWidthDirty = true;
+            return;
+        }
+
+        // Datgel DH-8706: a column of the application's own may do the same with an element it knows.
+        if (_elementColumn is { } previousColumn
+            && Column is { } newColumn
+            && Content is FrameworkElement current
+            && newColumn.TryTakeOverElement(this, current, previousColumn, Row?.Content))
+        {
+            _elementColumn = newColumn;
             _autoWidthDirty = true;
             return;
         }
@@ -772,10 +787,12 @@ public partial class TableViewCell : ContentControl
         }
 
         Content = element;
+        _elementColumn = Column;
         _autoWidthDirty = true;
     }
 
     private bool _isPlainTextElement;
+    private TableViewColumn? _elementColumn; // the column the content was made for; none while it is an editor
     private Style? _elementStyle;
 
     internal void SetElementStyle(FrameworkElement element, Style? style)
@@ -1029,6 +1046,6 @@ public partial class TableViewCell : ContentControl
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer()
     {
-        return new AutomationPeers.TableViewCellAutomationPeer(this);
+        return TableView?.CreateCellAutomationPeer(this) ?? new AutomationPeers.TableViewCellAutomationPeer(this);
     }
 }

@@ -155,6 +155,15 @@ public partial class TableViewRow : ContentControl
     }
 
     /// <summary>
+    /// Gets this row's cell for <paramref name="column"/>, creating it when the column is out of view (Datgel
+    /// DH-2718). Null when the column is not visible. The cell stays until the row next syncs its cells.
+    /// </summary>
+    public TableViewCell? RealizeCell(TableViewColumn column)
+    {
+        return TableView?.Columns is TableViewColumnsCollection columns ? GetOrRealizeCell(columns.GetVisibleColumnIndex(column)) : null;
+    }
+
+    /// <summary>
     /// Brings the row's cells in line with the columns that are in view.
     /// </summary>
     internal void SyncCells()
@@ -567,7 +576,7 @@ public partial class TableViewRow : ContentControl
     /// </summary>
     private void OnColumnPropertyChanged(object? sender, TableViewColumnPropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(TableViewColumn.Visibility) or nameof(TableViewColumn.Order) or nameof(TableViewColumn.IsFrozen))
+        if (e.PropertyName is nameof(TableViewColumn.Visibility) or nameof(TableViewColumn.Order) or nameof(TableViewColumn.IsFrozen) or nameof(TableViewColumn.AlwaysRealizeElement))
         {
             SyncCells();
         }
@@ -923,6 +932,6 @@ public partial class TableViewRow : ContentControl
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer()
     {
-        return new AutomationPeers.TableViewRowAutomationPeer(this);
+        return TableView?.CreateRowAutomationPeer(this) ?? new AutomationPeers.TableViewRowAutomationPeer(this);
     }
 }

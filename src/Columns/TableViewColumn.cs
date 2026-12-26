@@ -51,6 +51,25 @@ public abstract partial class TableViewColumn : DependencyObject
     public virtual void RefreshElement(TableViewCell cell, object? dataItem) { }
 
     /// <summary>
+    /// Shows this column in an element another column generated for the same cell, instead of generating a new one
+    /// (Datgel DH-8706). A row reuses the cells of columns that scroll out of view for the ones that scroll in, so a
+    /// column that takes over makes a sideways scroll or a Tab cost a rebind rather than a new element in every row.
+    /// </summary>
+    /// <remarks>
+    /// An override that returns <see langword="true"/> must set everything on the cell and the element that
+    /// <see cref="GenerateElement"/> and the previous column's <see cref="GenerateElement"/> set, including clearing
+    /// what this column does not use. The element is never an editing element. The default is <see langword="false"/>.
+    /// </remarks>
+    /// <param name="cell">The cell that now shows this column.</param>
+    /// <param name="element">The cell's content.</param>
+    /// <param name="previousColumn">The column that generated or last took over <paramref name="element"/>.</param>
+    /// <param name="dataItem">The data item associated with the cell.</param>
+    protected internal virtual bool TryTakeOverElement(TableViewCell cell, FrameworkElement element, TableViewColumn previousColumn, object? dataItem)
+    {
+        return false;
+    }
+
+    /// <summary>
     /// Applies the column's display format to the cell's element after the format changed.
     /// </summary>
     internal virtual void UpdateElementFormat(TableViewCell cell) { }
@@ -413,6 +432,24 @@ public abstract partial class TableViewColumn : DependencyObject
     /// Gets or sets a value indicating whether the column uses a single element for display and editing.
     /// </summary>
     public bool UseSingleElement { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether every row keeps a cell for this column, with its content laid out, even while the column
+    /// is scrolled out of view (Datgel DH-2231). Off by default. For a column whose content decides the ROW's height,
+    /// such as a wrapping one, so that a row does not change height while the user scrolls sideways.
+    /// </summary>
+    public bool AlwaysRealizeElement
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                OwningCollection?.HandleColumnPropertyChanged(this, nameof(AlwaysRealizeElement));
+            }
+        }
+    }
 
     /// <summary>
     /// Gets or sets the sort direction for the column.

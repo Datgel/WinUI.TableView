@@ -197,8 +197,38 @@ public partial class TableView : Control
 
         if (_rowSelection.Count is 1)
         {
-            DispatcherQueue.TryEnqueue(async () => await ScrollRowIntoView(_rowSelection.FirstIndex));
+            QueueScrollToSelectedRow();
         }
+    }
+
+    private bool _selectionScrollQueued;
+
+    /// <summary>Datgel DH-7749: how many scrolls a selection change has started on this table (read by the tests).</summary>
+    internal int SelectionScrollCount { get; private set; }
+
+    /// <summary>
+    /// Scrolls to the selected row once the selection has settled, at most once per dispatcher turn (Datgel DH-7749).
+    /// Rebuilding the items under a selection of several rows passes through "one selected" again and again, and a
+    /// scroll queued for each bounced the table between the rows.
+    /// </summary>
+    private void QueueScrollToSelectedRow()
+    {
+        if (_selectionScrollQueued)
+        {
+            return;
+        }
+
+        _selectionScrollQueued = DispatcherQueue.TryEnqueue(async () =>
+        {
+            _selectionScrollQueued = false;
+
+            // Read now: a selection that has become several rows, or none, names no one row to show.
+            if (_rowSelection.Count is 1)
+            {
+                SelectionScrollCount++;
+                await ScrollRowIntoView(_rowSelection.FirstIndex);
+            }
+        });
     }
 
     /// <summary>
@@ -223,9 +253,15 @@ public partial class TableView : Control
     /// </summary>
     private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        var row = ContainerFromItem(sender) as TableViewRow;
-
-        row?.EnsureCellsStyle(default, sender);
+        // Datgel DH-7271: only a realized row has cells to restyle, so look among those. ContainerFromItem searches
+        // every item, for each changed property of each item, on screen or not.
+        for (var i = _rows.Count - 1; i >= 0; i--)
+        {
+            if (i < _rows.Count && _rows[i] is var row && ReferenceEquals(row.Content, sender))
+            {
+                row.EnsureCellsStyle(default, sender);
+            }
+        }
     }
 
     /// <summary>
@@ -1132,53 +1168,12 @@ public partial class TableView : Control
         else if (e.Key is VirtualKey.Enter)
         {
             e.Handled = true;
-            var slot = CurrentCellSlot;
-            var wasEditing = IsEditing;
-            if (_editingCell is { } cell && !EndCellEditing(TableViewEditAction.Commit, cell))
-            {
-                return;
-            }
-
-            // Validation may have rebuilt the view or changed which columns are editable.
-            if (slot != CurrentCellSlot || (wasEditing && slot is null)
-                || !TryGetNextEnterSlot(slot ?? new(), shiftKey, wasEditing, out var next))
-            {
-                return;
-            }
-
-            if (wasEditing && slot != next)
-            {
-                GetOrRealizeCellFromSlot(next)?.BeginCellEditing(e);
-            }
-
-            MakeSelection(next, false);
+            HandleEnterKey(e, shiftKey);
         }
         else if ((e.Key is VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down)
                  && !IsEditing)
         {
-            var row = (LastSelectionUnit is TableViewSelectionUnit.Row ? CurrentRowIndex : CurrentCellSlot?.Row) ?? -1;
-            var column = CurrentCellSlot?.Column ?? -1;
-
-            if (row == -1 && column == -1)
-            {
-                row = column = 0;
-            }
-            else if (e.Key is VirtualKey.Left or VirtualKey.Right)
-            {
-                column = e.Key is VirtualKey.Left ? ctrlKey ? 0 : column - 1 : ctrlKey ? Columns.VisibleColumns.Count - 1 : column + 1;
-                if (column >= Columns.VisibleColumns.Count)
-                {
-                    column = 0;
-                    row++;
-                }
-            }
-            else
-            {
-                row = e.Key == VirtualKey.Up ? ctrlKey ? 0 : row - 1 : ctrlKey ? Items.Count - 1 : row + 1;
-            }
-
-            var newSlot = new TableViewCellSlot(row, column);
-            MakeSelection(newSlot, shiftKey);
+            MakeSelection(GetArrowSlot(e.Key, ctrlKey), shiftKey);
             e.Handled = true;
         }
         else if (e.Key is VirtualKey.Home or VirtualKey.End)
@@ -1212,7 +1207,7 @@ public partial class TableView : Control
     /// focus out of the table: with Ctrl, without cells to step through, and past the first or last cell
     /// unless <see cref="Control.TabNavigation"/> is <see cref="KeyboardNavigationMode.Cycle"/>.
     /// </summary>
-    private bool HandleTabKey(KeyRoutedEventArgs e, TableViewCell? currentCell, bool shiftKey, bool ctrlKey)
+    internal bool HandleTabKey(RoutedEventArgs e, TableViewCell? currentCell, bool shiftKey, bool ctrlKey)
     {
         var isEditing = IsEditing;
         var newSlot = default(TableViewCellSlot);
@@ -1248,7 +1243,7 @@ public partial class TableView : Control
                 return true;
             }
 
-            if (hasNext && CurrentCellSlot != newSlot)
+            if (hasNext && ContinueEditingOnNavigation && CurrentCellSlot != newSlot)
             {
                 GetOrRealizeCellFromSlot(newSlot)?.BeginCellEditing(e);
             }
@@ -1269,6 +1264,217 @@ public partial class TableView : Control
         // Handled even when focus stays: Uno's own Tab would walk the row headers and cells.
         return true;
 #endif
+    }
+
+    /// <summary>
+    /// Commits the edit in progress, if any, and moves as Enter does (Datgel DH-1981). The cell moved to is then
+    /// edited too, unless <see cref="ContinueEditingOnNavigation"/> is <see langword="false"/>.
+    /// </summary>
+    /// <returns><see langword="false"/> if nothing moved: the commit was refused, or there is nowhere to go.</returns>
+    internal bool HandleEnterKey(RoutedEventArgs editingArgs, bool shiftKey)
+    {
+        var slot = CurrentCellSlot;
+        var wasEditing = IsEditing;
+        if (_editingCell is { } cell && !EndCellEditing(TableViewEditAction.Commit, cell))
+        {
+            return false;
+        }
+
+        // Validation may have rebuilt the view or changed which columns are editable.
+        if (slot != CurrentCellSlot || (wasEditing && slot is null)
+            || !TryGetEnterSlot(slot ?? new(), shiftKey, wasEditing, out var next))
+        {
+            return false;
+        }
+
+        if (wasEditing && ContinueEditingOnNavigation && slot != next)
+        {
+            GetOrRealizeCellFromSlot(next)?.BeginCellEditing(editingArgs);
+        }
+
+        MakeSelection(next, false);
+        return true;
+    }
+
+    /// <summary>
+    /// Gets the cell Enter moves to: the one below, or the next one to the right, as
+    /// <see cref="EnterKeyNavigation"/> says.
+    /// </summary>
+    private bool TryGetEnterSlot(TableViewCellSlot slot, bool backwards, bool editableOnly, out TableViewCellSlot next)
+    {
+        return EnterKeyNavigation is TableViewEnterKeyNavigation.Right
+            ? TryGetNextTabSlot(slot, backwards, editableOnly, wrap: true, out next)
+            : TryGetNextEnterSlot(slot, backwards, editableOnly, out next);
+    }
+
+    /// <summary>
+    /// Gets the slot an arrow key moves the current cell to.
+    /// </summary>
+    private TableViewCellSlot GetArrowSlot(VirtualKey key, bool ctrlKey)
+    {
+        var row = (LastSelectionUnit is TableViewSelectionUnit.Row ? CurrentRowIndex : CurrentCellSlot?.Row) ?? -1;
+        var column = CurrentCellSlot?.Column ?? -1;
+
+        if (row == -1 && column == -1)
+        {
+            row = column = 0;
+        }
+        else if (key is VirtualKey.Left or VirtualKey.Right)
+        {
+            column = key is VirtualKey.Left ? ctrlKey ? 0 : column - 1 : ctrlKey ? Columns.VisibleColumns.Count - 1 : column + 1;
+            if (column >= Columns.VisibleColumns.Count)
+            {
+                column = 0;
+                row++;
+            }
+        }
+        else
+        {
+            row = key == VirtualKey.Up ? ctrlKey ? 0 : row - 1 : ctrlKey ? Items.Count - 1 : row + 1;
+        }
+
+        return new TableViewCellSlot(row, column);
+    }
+
+    /// <summary>
+    /// Commits the edit in progress, if any, and ends the edit session, leaving the edited cell current.
+    /// </summary>
+    /// <remarks>
+    /// This is what Tab or Enter do to the cell being left, without moving (Datgel DH-1981).
+    /// <see cref="CellEditEnding"/> is raised, and a handler that cancels it keeps the edit open.
+    /// </remarks>
+    /// <returns><see langword="true"/> if no edit is in progress any more; <see langword="false"/> if the
+    /// commit was cancelled.</returns>
+    public bool CommitEdit()
+    {
+        if (_editingCell is not { } cell)
+        {
+            return true;
+        }
+
+        // Focus moves to the cell BEFORE the editing element is taken away, as Escape does. A veto gives it back.
+        var editor = cell.Content as UIElement;
+        cell.Focus(FocusState.Programmatic);
+
+        if (EndCellEditing(TableViewEditAction.Commit, cell))
+        {
+            return true;
+        }
+
+        if (IsEditing)
+        {
+            editor?.Focus(FocusState.Programmatic);
+        }
+
+        return !IsEditing;
+    }
+
+    /// <summary>
+    /// Moves the current cell as the given navigation key would, when no edit is in progress.
+    /// </summary>
+    /// <remarks>
+    /// Supports the arrow keys, Tab and Enter (honouring <see cref="EnterKeyNavigation"/>); Tab and Enter carry on
+    /// from the other end of the table. A caller that handles a key inside a cell editor - for example an arrow key
+    /// that should commit the edit and move - calls <see cref="CommitEdit"/> and then this (Datgel DH-1981).
+    /// </remarks>
+    /// <returns><see langword="true"/> if the key was a supported navigation key and no edit is in progress.</returns>
+    public bool NavigateFromCurrentCell(VirtualKey key, bool shiftKey = false, bool ctrlKey = false)
+    {
+        if (IsEditing)
+        {
+            return false;
+        }
+
+        if (key is VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down)
+        {
+            MakeSelection(GetArrowSlot(key, ctrlKey), shiftKey);
+            return true;
+        }
+
+        if (key is not (VirtualKey.Tab or VirtualKey.Enter))
+        {
+            return false;
+        }
+
+        var slot = CurrentCellSlot ?? new();
+
+        if (key is VirtualKey.Enter
+            ? TryGetEnterSlot(slot, shiftKey, editableOnly: false, out var next)
+            : TryGetNextTabSlot(slot, shiftKey, editableOnly: false, wrap: true, out next))
+        {
+            MakeSelection(next, false);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Makes the cell at <paramref name="slot"/> the current cell and begins editing it, as pressing F2 on
+    /// that cell does.
+    /// </summary>
+    /// <remarks>
+    /// <para>This is for a cell that has a control of its own while it is not being edited - a drop-down arrow, a
+    /// picker button - and needs one click on it to open the editor (Datgel DH-616). An edit in progress on another
+    /// cell is committed first; if that is refused, no edit begins. The cell then becomes current and selected, is
+    /// scrolled into view and focused, and the edit begins, raising <see cref="BeginningEdit"/>.</para>
+    /// <para>No edit begins for a read-only table, column or cell, for a column that draws itself through
+    /// <see cref="TableViewColumn.UseSingleElement"/>, or when the cell is already being edited. On the current,
+    /// realized cell the call completes synchronously.</para>
+    /// </remarks>
+    /// <param name="slot">The cell to edit.</param>
+    /// <returns>A task whose result is <see langword="true"/> if the cell entered edit mode.</returns>
+    public async Task<bool> BeginEditAsync(TableViewCellSlot slot)
+    {
+        if (IsReadOnly || !slot.IsValid(this) || (_editingCell is { } editing && editing.Slot == slot))
+        {
+            return false;
+        }
+
+        // Validation of the edit being left may rebuild the view.
+        if ((_editingCell is { } other && !EndCellEditing(TableViewEditAction.Commit, other)) || !slot.IsValid(this))
+        {
+            return false;
+        }
+
+        // A later request supersedes an earlier one that has not started yet.
+        _pendingEdit?.Completion.TrySetResult(false);
+        _pendingEdit = null;
+
+        if (CurrentCellSlot == slot)
+        {
+            // Already current, so OnCurrentCellChanged will not run. Only a cell out of view waits.
+            return TryBeginEdit(GetCellFromSlot(slot) ?? await ScrollCellIntoView(slot));
+        }
+
+        var pending = new TaskCompletionSource<bool>();
+        _pendingEdit = (slot, pending);
+
+        MakeSelection(slot, false);
+
+        if (CurrentCellSlot != slot)
+        {
+            // Selection declined to make the cell current, so OnCurrentCellChanged will not start the edit.
+            if (_pendingEdit?.Completion == pending)
+            {
+                _pendingEdit = null;
+            }
+
+            return false;
+        }
+
+        return await pending.Task;
+    }
+
+    private (TableViewCellSlot Slot, TaskCompletionSource<bool> Completion)? _pendingEdit;
+
+    /// <summary>
+    /// Begins editing a cell if the conditions a double tap applies allow it.
+    /// </summary>
+    private bool TryBeginEdit(TableViewCell? cell)
+    {
+        return cell is { IsReadOnly: false, Column.UseSingleElement: false }
+            && !IsEditing
+            && cell.BeginCellEditing(new RoutedEventArgs());
     }
 
     /// <summary>
@@ -1676,6 +1882,16 @@ public partial class TableView : Control
         SuspendItemsSource();
         SuspendRowsHost();
         HideStickyGroupHeader(releaseGroup: true);
+    }
+
+    /// <summary>
+    /// Stops following the items source WITHOUT changing what is shown: the rows stay as they are, and later changes
+    /// to the source or its items are ignored until the table is loaded again. For a table about to be discarded
+    /// (Datgel DH-2215): letting go through <c>ItemsSource = null</c> takes every row down at once.
+    /// </summary>
+    public void DetachItemsSource()
+    {
+        SuspendItemsSource();
     }
 
     /// <summary>
@@ -2711,6 +2927,10 @@ public partial class TableView : Control
             return;
         }
 
+        // Datgel DH-2751: read before deselecting, which clears the current cell. A click leaves no anchor, so the
+        // current cell is what Shift+arrow and Shift+click extend from.
+        var currentBeforeDeselect = CurrentCellSlot;
+
         if (!ctrlKey || !(SelectionMode is ListViewSelectionMode.Multiple or ListViewSelectionMode.Extended))
         {
             if (SelectionUnit is TableViewSelectionUnit.CellWithRow)
@@ -2734,7 +2954,7 @@ public partial class TableView : Control
             SelectedCellRanges.Remove(selectionRange!);
         }
 
-        SelectionStartCellSlot ??= CurrentCellSlot;
+        SelectionStartCellSlot ??= currentBeforeDeselect;
         SelectionStartCellSlot ??= slot;
 
         var extendsFromAnchor = shiftKey && SelectionMode is ListViewSelectionMode.Multiple or ListViewSelectionMode.Extended;
@@ -2856,6 +3076,14 @@ public partial class TableView : Control
             if (!skipFocus)
             {
                 cell?.Focus(FocusState.Programmatic);
+            }
+
+            // Datgel DH-616: a BeginEditAsync call that moved the current cell starts its edit here, once the cell is
+            // in view and focused, so the editor is the last thing to take focus.
+            if (_pendingEdit is { } pending && pending.Slot == newSlot.Value)
+            {
+                _pendingEdit = null;
+                pending.Completion.TrySetResult(CurrentCellSlot == newSlot && TryBeginEdit(cell));
             }
         }
     }

@@ -278,9 +278,9 @@ public partial class TableView
 
         repeater.ElementPrepared += OnRowElementPrepared;
 #if WINDOWS
-        repeater.KeyDown += OnRowsHostKeyDown;
         InitializeTouchPan(repeater);
 #endif
+        repeater.KeyDown += OnRowsHostKeyDown;
 
         ConsiderLoadingMoreItems(-1);
         repeater.ElementClearing += OnRowElementClearing;
@@ -382,9 +382,9 @@ public partial class TableView
 
         _rowsRepeater.ElementPrepared -= OnRowElementPrepared;
 #if WINDOWS
-        _rowsRepeater.KeyDown -= OnRowsHostKeyDown;
         DetachTouchPan(_rowsRepeater);
 #endif
+        _rowsRepeater.KeyDown -= OnRowsHostKeyDown;
         _rowsRepeater.LayoutUpdated -= OnRowsRepeaterLayoutUpdated;
         _rowsRepeater.ElementClearing -= OnRowElementClearing;
         _rowsRepeater.ElementIndexChanged -= OnRowElementIndexChanged;

@@ -1,0 +1,164 @@
+#if !WINDOWS
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Microsoft.VisualStudio.TestTools.UnitTesting.AppContainer;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Windows.System;
+using Windows.UI.Input.Preview.Injection;
+
+namespace WinUI.TableView.Tests;
+
+/// <summary>
+/// Datgel fork (DH-8706): the keys a ScrollViewer scrolls on move the current cell. On Uno the ScrollViewer around the rows
+/// took them first, so the rows scrolled and the cell with the focus stayed behind. The keys are injected, so they go through
+/// the ScrollViewer as real ones do. The WinUI counterpart is TableViewKeyboardRoutingTests.
+/// </summary>
+[TestClass]
+public class ScrollKeysMoveTheCurrentCellTests
+{
+    private const int RowCount = 500;
+    private const int ColumnCount = 20;
+
+    private KeyLogTableView? _tableView;
+
+    [TestCleanup]
+    public async Task CleanupAsync()
+    {
+        if (_tableView is not null)
+        {
+            await UnitTestApp.Current.MainWindow.UnloadTestContentAsync(_tableView);
+        }
+    }
+
+    [UITestMethod]
+    public async Task CtrlEnd_ThenCtrlHome_MoveToTheLastAndTheFirstCell()
+    {
+        var tableView = await CreateTableViewAsync(new TableViewCellSlot(3, 1));
+
+        await PressAsync(VirtualKey.End, ctrl: true);
+        AssertFocusedCell(tableView, new TableViewCellSlot(RowCount - 1, ColumnCount - 1));
+
+        await PressAsync(VirtualKey.Home, ctrl: true);
+        AssertFocusedCell(tableView, new TableViewCellSlot(0, 0));
+    }
+
+    [UITestMethod]
+    public async Task EndAndHome_StayInTheRow()
+    {
+        var tableView = await CreateTableViewAsync(new TableViewCellSlot(3, 1));
+
+        await PressAsync(VirtualKey.End);
+        AssertFocusedCell(tableView, new TableViewCellSlot(3, ColumnCount - 1));
+
+        await PressAsync(VirtualKey.Home);
+        AssertFocusedCell(tableView, new TableViewCellSlot(3, 0));
+    }
+
+    [UITestMethod]
+    public async Task PageDownAndPageUp_MoveTheCurrentCell()
+    {
+        var tableView = await CreateTableViewAsync(new TableViewCellSlot(3, 1));
+
+        await PressAsync(VirtualKey.PageDown);
+        var down = tableView.CurrentCellSlot!.Value;
+        Assert.IsTrue(down.Row > 5, $"Page Down left the current cell on row {down.Row}.");
+        AssertFocusedCell(tableView, new TableViewCellSlot(down.Row, 1));
+
+        await PressAsync(VirtualKey.PageUp);
+        var up = tableView.CurrentCellSlot!.Value;
+        Assert.IsTrue(up.Row < down.Row, $"Page Up left the current cell on row {up.Row}.");
+        AssertFocusedCell(tableView, new TableViewCellSlot(up.Row, 1));
+    }
+
+    [UITestMethod]
+    public async Task ADerivedTable_SeesEachKeyOnce()
+    {
+        var tableView = await CreateTableViewAsync(new TableViewCellSlot(3, 1));
+
+        await PressAsync(VirtualKey.End);
+        await PressAsync(VirtualKey.Down);
+        await PressAsync(VirtualKey.Escape);
+
+        CollectionAssert.AreEqual(new[] { VirtualKey.End, VirtualKey.Down, VirtualKey.Escape }, tableView.Keys);
+    }
+
+    private static void AssertFocusedCell(TableView tableView, TableViewCellSlot slot)
+    {
+        Assert.AreEqual(slot, tableView.CurrentCellSlot);
+        Assert.AreEqual(slot, (FocusManager.GetFocusedElement(tableView.XamlRoot!) as TableViewCell)?.Slot, "The focus is not on the current cell.");
+    }
+
+    private static async Task PressAsync(VirtualKey key, bool ctrl = false)
+    {
+        var injector = InputInjector.TryCreate();
+        Assert.IsNotNull(injector);
+
+        var keys = new List<InjectedInputKeyboardInfo> { Key(key), Key(key, up: true) };
+
+        if (ctrl)
+        {
+            keys.Insert(0, Key(VirtualKey.Control));
+            keys.Add(Key(VirtualKey.Control, up: true));
+        }
+
+        injector.InjectKeyboardInput(keys);
+
+        await Task.Delay(1000);
+    }
+
+    private static InjectedInputKeyboardInfo Key(VirtualKey key, bool up = false)
+    {
+        return new() { VirtualKey = (ushort)key, KeyOptions = up ? InjectedInputKeyOptions.KeyUp : InjectedInputKeyOptions.None };
+    }
+
+    private async Task<KeyLogTableView> CreateTableViewAsync(TableViewCellSlot start)
+    {
+        var tableView = new KeyLogTableView
+        {
+            Width = 400,
+            Height = 300,
+            AutoGenerateColumns = false,
+            ItemsSource = Enumerable.Range(0, RowCount).Select(i => new Item { Name = $"Item {i}" }).ToList()
+        };
+
+        for (var i = 0; i < ColumnCount; i++)
+        {
+            tableView.Columns.Add(new TableViewTextColumn
+            {
+                Header = $"C{i}",
+                Width = new GridLength(150),
+                Binding = new Binding { Path = new PropertyPath(nameof(Item.Name)) }
+            });
+        }
+
+        _tableView = tableView;
+        await UnitTestApp.Current.MainWindow.LoadTestContentAsync(tableView);
+        await Task.Delay(200);
+        tableView.CurrentCellSlot = start;
+        await Task.Delay(500);
+        AssertFocusedCell(tableView, start);
+
+        return tableView;
+    }
+
+    private sealed partial class KeyLogTableView : TableView
+    {
+        public List<VirtualKey> Keys { get; } = [];
+
+        protected override void OnKeyDown(KeyRoutedEventArgs e)
+        {
+            Keys.Add(e.Key);
+            base.OnKeyDown(e);
+        }
+    }
+
+    private sealed class Item
+    {
+        public string Name { get; set; } = string.Empty;
+    }
+}
+#endif

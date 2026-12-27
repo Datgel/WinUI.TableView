@@ -982,7 +982,7 @@ public partial class TableViewRowPresenter : Control
 
     private static bool IsOfKind(TableViewCell cell, TableViewColumn column)
     {
-        return cell.Column is { } shown && (ReferenceEquals(shown, column) || Equals(shown.CellReuseKind, column.CellReuseKind));
+        return cell.Column is { } shown && (ReferenceEquals(shown, column) || shown.GetType() == column.GetType());
     }
 
     private void ApplyCellState(TableViewCell cell)

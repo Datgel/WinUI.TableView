@@ -89,6 +89,7 @@ public partial class TableViewRowPresenter : Control
         var hadCells = _cellsByColumn.Count > 0;
         _cellsByColumn.Clear();
         _spareCells.Clear();
+        _parkedCells.Clear();
         _cells = null;
 
         TableViewRow = this.FindAscendant<TableViewRow>();
@@ -223,6 +224,11 @@ public partial class TableViewRowPresenter : Control
 
         foreach (var cell in _scrollableCellsPanel.Children)
         {
+            if (cell is TableViewCell { IsParked: true })
+            {
+                continue;
+            }
+
             var x = (double)cell.ActualOffset.X;
             var right = x + cell.ActualSize.X;
 
@@ -830,10 +836,18 @@ public partial class TableViewRowPresenter : Control
         // Cells no column took over.
         foreach (var cell in _leavingCells)
         {
+            changed = true;
+
+            if (CanPark(cell.IsInFrozenPanel))
+            {
+                cell.SetParked(true);
+                _parkedCells.Add(cell);
+                continue;
+            }
+
             frozenChanged |= cell.IsInFrozenPanel;
             (cell.IsInFrozenPanel ? _frozenCellsPanel : _scrollableCellsPanel).Children.Remove(cell);
             _spareCells.Add(cell);
-            changed = true;
         }
 
         _leavingCells.Clear();
@@ -868,6 +882,16 @@ public partial class TableViewRowPresenter : Control
     private int _syncedCellCount;
     private readonly List<TableViewCell> _spareCells = [];
 
+    // Cells kept hidden in the scrollable panel, each for a column of its own kind (Datgel DH-8706): a jump sideways
+    // between columns of different kinds then neither makes elements nor takes any out of the row.
+    private const int MaxParkedCells = 16;
+    private readonly List<TableViewCell> _parkedCells = [];
+
+    private bool CanPark(bool isFrozen)
+    {
+        return !isFrozen && _parkedCells.Count < MaxParkedCells && _scrollableCellsPanel is TableViewCellsPanel;
+    }
+
     /// <summary>
     /// Gives a column a cell if it has none: one that is leaving the same panel, where it stays, else a spare
     /// one, else a new one.
@@ -898,6 +922,20 @@ public partial class TableViewRowPresenter : Control
 
         TableViewCell cell;
 
+        if (!isFrozen && _parkedCells.FindLastIndex(x => x.Column?.GetType() == column.GetType()) is >= 0 and var parkedIndex)
+        {
+            cell = _parkedCells[parkedIndex];
+            _parkedCells.RemoveAt(parkedIndex);
+            cell.SetParked(false);
+            cell.ColumnOccurrence = occurrence;
+            cell.Reuse(column, index, wasDetached: true);
+            _cellsByColumn[(column, occurrence)] = cell;
+            _cells = null;
+            ApplyCellState(cell);
+
+            return true;
+        }
+
         if (_spareCells.Count > 0)
         {
             var spare = Math.Max(_spareCells.FindLastIndex(x => x.Column?.GetType() == column.GetType()), 0);
@@ -919,7 +957,8 @@ public partial class TableViewRowPresenter : Control
     }
 
     /// <summary>
-    /// Finds the leaving cell of a panel to give to a column: the last one of the same kind of column, else the last one.
+    /// Finds the leaving cell of a panel to give to a column: the last one of the same kind of column, else, when the
+    /// row can keep no more cells hidden, the last one.
     /// </summary>
     private int FindLeavingCell(TableViewColumn column, bool isFrozen)
     {
@@ -938,7 +977,7 @@ public partial class TableViewRowPresenter : Control
             }
         }
 
-        return found;
+        return CanPark(isFrozen) ? -1 : found;
     }
 
     private void ApplyCellState(TableViewCell cell)
@@ -1091,6 +1130,7 @@ public partial class TableViewRowPresenter : Control
         _scrollableCellsPanel?.Children.Clear();
         _cellsByColumn.Clear();
         _spareCells.Clear();
+        _parkedCells.Clear();
         _cells = null;
     }
 

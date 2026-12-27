@@ -34,6 +34,11 @@ public partial class TableViewCellsPanel : Panel
 
         foreach (var child in Children)
         {
+            if (child is TableViewCell { IsParked: true })
+            {
+                continue;
+            }
+
             child.Measure(childSize);
             stackedWidth += child.DesiredSize.Width;
             height = Math.Max(height, child.DesiredSize.Height);
@@ -58,6 +63,11 @@ public partial class TableViewCellsPanel : Panel
 
         foreach (var child in Children)
         {
+            if (child is TableViewCell { IsParked: true })
+            {
+                continue;
+            }
+
             if (columns is not null && GetColumn(child) is { } column && GetIndex(columns, child, column) is >= 0 and var index)
             {
                 _placed.Add((index, child));

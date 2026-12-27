@@ -49,6 +49,61 @@ public class ReusedCellTests
         AssertShowsItsColumns(tableView);
     }
 
+    /// <summary>Datgel DH-8706: columns of two kinds, far apart. Back and forth, each kind gets its own cells again.</summary>
+    [UITestMethod]
+    public async Task A_jump_between_columns_of_two_kinds_makes_no_element_the_second_time()
+    {
+        var counter = new Counter();
+        var tableView = await CreateTableViewAsync(counter, takesOver: true, otherKindFrom: ColumnCount / 2);
+        var row = (TableViewRow)tableView.ContainerFromIndex(0)!;
+        var atStart = row.Cells.Select(c => c.Content).ToHashSet();
+        await JumpAsync(3000d);
+        Assert.IsTrue(row.Cells.All(c => c.Column is OtherKindColumn), "control: only columns of the other kind are near the view.");
+        await JumpAsync(0d);
+        counter.Generated = counter.TakenOver = 0;
+
+        await JumpAsync(3000d);
+        AssertShowsItsColumns(tableView);
+        await JumpAsync(0d);
+
+        Assert.AreEqual(0, counter.Generated, "elements were generated for cells the row had before.");
+        Assert.IsTrue(counter.TakenOver > 0, "control: the cells must have changed column.");
+        Assert.IsTrue(row.Cells.Any(c => atStart.Contains(c.Content)), "no cell came back.");
+        AssertShowsItsColumns(tableView);
+
+        async Task JumpAsync(double offset)
+        {
+            tableView.SetValue(TableView.HorizontalOffsetProperty, offset);
+            await SettleAsync();
+        }
+    }
+
+    /// <summary>A hidden cell is no cell of the row, takes no room, and shows no item.</summary>
+    [UITestMethod]
+    public async Task A_cell_kept_for_later_is_hidden_and_bound_to_nothing()
+    {
+        var tableView = await CreateTableViewAsync(new Counter(), takesOver: true, otherKindFrom: ColumnCount / 2);
+        var row = (TableViewRow)tableView.ContainerFromIndex(0)!;
+        var first = row.Cells[0];
+
+        tableView.SetValue(TableView.HorizontalOffsetProperty, 2000d);
+        await SettleAsync();
+
+        Assert.IsFalse(row.Cells.Contains(first));
+        Assert.IsTrue(first.IsParked, "control: the cell must be kept.");
+        Assert.AreEqual(Visibility.Collapsed, first.Visibility);
+        Assert.AreEqual(string.Empty, ((TextBlock)first.Content).Text);
+
+        tableView.SetValue(TableView.HorizontalOffsetProperty, 0d);
+        await SettleAsync();
+
+        var back = row.Cells.Single(c => c.Column == tableView.Columns[0]);
+        Assert.AreEqual(Visibility.Visible, back.Visibility);
+        Assert.AreEqual("t0", ((TextBlock)back.Content).Text);
+        Assert.AreEqual(0d, back.ActualOffset.X, 0.5);
+        Assert.AreEqual(100d, back.ActualWidth, 0.5);
+    }
+
     [UITestMethod]
     public async Task An_editor_is_never_offered_for_takeover()
     {
@@ -196,7 +251,7 @@ public class ReusedCellTests
         }
     }
 
-    private static async Task<TableView> CreateTableViewAsync(Counter counter, bool takesOver, bool memo = false)
+    private static async Task<TableView> CreateTableViewAsync(Counter counter, bool takesOver, bool memo = false, int otherKindFrom = int.MaxValue)
     {
         var tableView = new TableView
         {
@@ -208,14 +263,13 @@ public class ReusedCellTests
 
         for (var i = 0; i < ColumnCount; i++)
         {
-            tableView.Columns.Add(new CountingColumn(counter, takesOver)
-            {
-                Header = $"C{i}",
-                Width = new GridLength(100),
-                Binding = new Binding { Path = new PropertyPath(nameof(Item.Text)), Mode = BindingMode.TwoWay },
-                IsTall = memo && i == 0,
-                AlwaysRealizeElement = memo && i == 0,
-            });
+            var column = i < otherKindFrom ? new CountingColumn(counter, takesOver) : new OtherKindColumn(counter, takesOver);
+            column.Header = $"C{i}";
+            column.Width = new GridLength(100);
+            column.Binding = new Binding { Path = new PropertyPath(nameof(Item.Text)), Mode = BindingMode.TwoWay };
+            column.IsTall = memo && i == 0;
+            column.AlwaysRealizeElement = memo && i == 0;
+            tableView.Columns.Add(column);
         }
 
         tableView.ItemsSource = Enumerable.Range(0, 5).Select(i => new Item { Text = $"t{i}" }).ToList();
@@ -242,7 +296,7 @@ public class ReusedCellTests
         public bool WasOfferedEditor { get; set; }
     }
 
-    private sealed partial class CountingColumn(Counter counter, bool takesOver) : TableViewTextColumn
+    private partial class CountingColumn(Counter counter, bool takesOver) : TableViewTextColumn
     {
         public bool IsTall { get; set; }
 
@@ -259,7 +313,7 @@ public class ReusedCellTests
         {
             counter.WasOfferedEditor |= element is TextBox;
 
-            if (!takesOver || element is not TextBlock text || previousColumn is not CountingColumn)
+            if (!takesOver || element is not TextBlock text || previousColumn.GetType() != GetType())
             {
                 return false;
             }
@@ -271,6 +325,8 @@ public class ReusedCellTests
             return true;
         }
     }
+
+    private sealed partial class OtherKindColumn(Counter counter, bool takesOver) : CountingColumn(counter, takesOver);
 
     internal sealed partial class QuietRowPeer(TableViewRow owner) : TableViewRowAutomationPeer(owner)
     {

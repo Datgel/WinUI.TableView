@@ -79,8 +79,20 @@ public class ScrollKeysMoveTheCurrentCellTests
 
     /// <summary>
     /// A row hides the cells of the columns that went out of view, the one with the focus among them. Uno then gave the focus to
-    /// the next control on the page, and the table took that for the user's choice.
+    /// the row after it, or to the next control on the page when there was none, and the table took that for the user's choice.
     /// </summary>
+    [UITestMethod]
+    public async Task EndAndHome_InTheOnlyRow_KeepTheFocusInTheTable()
+    {
+        var tableView = await CreateTableViewAsync(new TableViewCellSlot(0, 0), mixedKinds: true, rowCount: 1);
+
+        await PressAsync(VirtualKey.End);
+        AssertFocusedCell(tableView, new TableViewCellSlot(0, ColumnCount - 1));
+
+        await PressAsync(VirtualKey.Home);
+        AssertFocusedCell(tableView, new TableViewCellSlot(0, 0));
+    }
+
     [UITestMethod]
     public async Task CtrlEnd_BetweenColumnsOfDifferentKinds_KeepsTheFocusInTheTable()
     {
@@ -150,14 +162,14 @@ public class ScrollKeysMoveTheCurrentCellTests
         return new() { VirtualKey = (ushort)key, KeyOptions = up ? InjectedInputKeyOptions.KeyUp : InjectedInputKeyOptions.None };
     }
 
-    private async Task<KeyLogTableView> CreateTableViewAsync(TableViewCellSlot start, bool mixedKinds = false)
+    private async Task<KeyLogTableView> CreateTableViewAsync(TableViewCellSlot start, bool mixedKinds = false, int rowCount = RowCount)
     {
         var tableView = new KeyLogTableView
         {
             Width = 400,
             Height = 300,
             AutoGenerateColumns = false,
-            ItemsSource = Enumerable.Range(0, RowCount).Select(i => new Item { Name = $"Item {i}" }).ToList()
+            ItemsSource = Enumerable.Range(0, rowCount).Select(i => new Item { Name = $"Item {i}" }).ToList()
         };
 
         for (var i = 0; i < ColumnCount; i++)

@@ -922,7 +922,7 @@ public partial class TableViewRowPresenter : Control
 
         TableViewCell cell;
 
-        if (!isFrozen && _parkedCells.FindLastIndex(x => x.Column?.GetType() == column.GetType()) is >= 0 and var parkedIndex)
+        if (!isFrozen && _parkedCells.FindLastIndex(x => IsOfKind(x, column)) is >= 0 and var parkedIndex)
         {
             cell = _parkedCells[parkedIndex];
             _parkedCells.RemoveAt(parkedIndex);
@@ -938,7 +938,7 @@ public partial class TableViewRowPresenter : Control
 
         if (_spareCells.Count > 0)
         {
-            var spare = Math.Max(_spareCells.FindLastIndex(x => x.Column?.GetType() == column.GetType()), 0);
+            var spare = Math.Max(_spareCells.FindLastIndex(x => IsOfKind(x, column)), 0);
             cell = _spareCells[spare];
             _spareCells.RemoveAt(spare);
             cell.ColumnOccurrence = occurrence;
@@ -968,7 +968,7 @@ public partial class TableViewRowPresenter : Control
         {
             if (_leavingCells[i].IsInFrozenPanel == isFrozen)
             {
-                if (_leavingCells[i].Column?.GetType() == column.GetType())
+                if (IsOfKind(_leavingCells[i], column))
                 {
                     return i;
                 }
@@ -978,6 +978,11 @@ public partial class TableViewRowPresenter : Control
         }
 
         return CanPark(isFrozen) ? -1 : found;
+    }
+
+    private static bool IsOfKind(TableViewCell cell, TableViewColumn column)
+    {
+        return cell.Column is { } shown && (ReferenceEquals(shown, column) || Equals(shown.CellReuseKind, column.CellReuseKind));
     }
 
     private void ApplyCellState(TableViewCell cell)

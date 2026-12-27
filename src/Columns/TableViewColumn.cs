@@ -51,6 +51,16 @@ public abstract partial class TableViewColumn : DependencyObject
     public virtual void RefreshElement(TableViewCell cell, object? dataItem) { }
 
     /// <summary>
+    /// What a cell must have shown for this column to take it over without a new element: cells pass between columns
+    /// whose kinds are equal (Datgel DH-8706). The default is the column's type.
+    /// </summary>
+    /// <remarks>
+    /// Override it when columns of one type generate different elements, so that a cell is kept for a column that can
+    /// use what is in it. A column that shares its element with no other can return itself.
+    /// </remarks>
+    protected internal virtual object CellReuseKind => GetType();
+
+    /// <summary>
     /// Shows this column in an element another column generated for the same cell, instead of generating a new one
     /// (Datgel DH-8706). A row reuses the cells of columns that scroll out of view for the ones that scroll in, so a
     /// column that takes over makes a sideways scroll or a Tab cost a rebind rather than a new element in every row.

@@ -51,14 +51,20 @@ public class ReusedCellTests
 
     /// <summary>Datgel DH-8706: columns of two kinds, far apart. Back and forth, each kind gets its own cells again.</summary>
     [UITestMethod]
-    public async Task A_jump_between_columns_of_two_kinds_makes_no_element_the_second_time()
+    public Task A_jump_between_columns_of_two_kinds_makes_no_element_the_second_time() => JumpThereAndBackAsync(ofOneType: false);
+
+    /// <summary>The same with columns of one type that say their cells differ (<see cref="TableViewColumn.CellReuseKind"/>).</summary>
+    [UITestMethod]
+    public Task Columns_of_one_type_may_say_which_cells_they_share() => JumpThereAndBackAsync(ofOneType: true);
+
+    private static async Task JumpThereAndBackAsync(bool ofOneType)
     {
         var counter = new Counter();
-        var tableView = await CreateTableViewAsync(counter, takesOver: true, otherKindFrom: ColumnCount / 2);
+        var tableView = await CreateTableViewAsync(counter, takesOver: true, otherKindFrom: ColumnCount / 2, ofOneType: ofOneType);
         var row = (TableViewRow)tableView.ContainerFromIndex(0)!;
         var atStart = row.Cells.Select(c => c.Content).ToHashSet();
         await JumpAsync(3000d);
-        Assert.IsTrue(row.Cells.All(c => c.Column is OtherKindColumn), "control: only columns of the other kind are near the view.");
+        Assert.IsTrue(row.Cells.All(c => ((CountingColumn)c.Column!).IsOtherKind), "control: only columns of the other kind are near the view.");
         await JumpAsync(0d);
         counter.Generated = counter.TakenOver = 0;
 
@@ -251,7 +257,7 @@ public class ReusedCellTests
         }
     }
 
-    private static async Task<TableView> CreateTableViewAsync(Counter counter, bool takesOver, bool memo = false, int otherKindFrom = int.MaxValue)
+    private static async Task<TableView> CreateTableViewAsync(Counter counter, bool takesOver, bool memo = false, int otherKindFrom = int.MaxValue, bool ofOneType = false)
     {
         var tableView = new TableView
         {
@@ -263,7 +269,8 @@ public class ReusedCellTests
 
         for (var i = 0; i < ColumnCount; i++)
         {
-            var column = i < otherKindFrom ? new CountingColumn(counter, takesOver) : new OtherKindColumn(counter, takesOver);
+            var column = i < otherKindFrom || ofOneType ? new CountingColumn(counter, takesOver) : new OtherKindColumn(counter, takesOver);
+            column.IsOtherKind = i >= otherKindFrom;
             column.Header = $"C{i}";
             column.Width = new GridLength(100);
             column.Binding = new Binding { Path = new PropertyPath(nameof(Item.Text)), Mode = BindingMode.TwoWay };
@@ -300,6 +307,10 @@ public class ReusedCellTests
     {
         public bool IsTall { get; set; }
 
+        public bool IsOtherKind { get; set; }
+
+        protected internal override object CellReuseKind => (base.CellReuseKind, IsOtherKind);
+
         public override FrameworkElement GenerateElement(TableViewCell cell, object? dataItem)
         {
             counter.Generated++;
@@ -313,7 +324,7 @@ public class ReusedCellTests
         {
             counter.WasOfferedEditor |= element is TextBox;
 
-            if (!takesOver || element is not TextBlock text || previousColumn.GetType() != GetType())
+            if (!takesOver || element is not TextBlock text || !Equals(previousColumn.CellReuseKind, CellReuseKind))
             {
                 return false;
             }

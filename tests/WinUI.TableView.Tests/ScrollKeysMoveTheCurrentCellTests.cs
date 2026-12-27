@@ -1,5 +1,6 @@
 #if !WINDOWS
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -9,6 +10,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Windows.System;
 using Windows.UI.Input.Preview.Injection;
+using WinUI.TableView.Extensions;
 
 namespace WinUI.TableView.Tests;
 
@@ -24,13 +26,14 @@ public class ScrollKeysMoveTheCurrentCellTests
     private const int ColumnCount = 20;
 
     private KeyLogTableView? _tableView;
+    private FrameworkElement? _content;
 
     [TestCleanup]
     public async Task CleanupAsync()
     {
-        if (_tableView is not null)
+        if (_content is not null)
         {
-            await UnitTestApp.Current.MainWindow.UnloadTestContentAsync(_tableView);
+            await UnitTestApp.Current.MainWindow.UnloadTestContentAsync(_content);
         }
     }
 
@@ -74,6 +77,65 @@ public class ScrollKeysMoveTheCurrentCellTests
         AssertFocusedCell(tableView, new TableViewCellSlot(up.Row, 1));
     }
 
+    /// <summary>
+    /// The rows can take the columns now in view before the new cell has the focus, as on a page that is slow to lay out. A row
+    /// then hid the cell that still had it, Uno gave the focus to the next control on the page, and the table took that for the
+    /// user's choice.
+    /// </summary>
+    [UITestMethod]
+    public async Task ColumnsInViewChangeBeforeTheNewCellHasTheFocus_KeepsTheFocusInTheTable()
+    {
+        var tableView = await CreateTableViewAsync(new TableViewCellSlot(0, 0), mixedKinds: true, rowCount: 1);
+        var last = new TableViewCellSlot(0, ColumnCount - 1);
+
+        tableView.CurrentCellSlot = last;
+        tableView.SetValue(TableView.HorizontalOffsetProperty, 2000d);
+        tableView.CompleteColumnJump();
+
+        Assert.IsTrue(tableView.IsFocusWithin(), "The focus left the table while the current cell was moving.");
+
+        await Task.Delay(1000);
+        AssertFocusedCell(tableView, last);
+    }
+
+    [UITestMethod]
+    public async Task EndAndHome_InTheOnlyRow_KeepTheFocusInTheTable()
+    {
+        var tableView = await CreateTableViewAsync(new TableViewCellSlot(0, 0), mixedKinds: true, rowCount: 1);
+
+        await PressAsync(VirtualKey.End);
+        AssertFocusedCell(tableView, new TableViewCellSlot(0, ColumnCount - 1));
+
+        await PressAsync(VirtualKey.Home);
+        AssertFocusedCell(tableView, new TableViewCellSlot(0, 0));
+    }
+
+    [UITestMethod]
+    public async Task CtrlEnd_BetweenColumnsOfDifferentKinds_KeepsTheFocusInTheTable()
+    {
+        var tableView = await CreateTableViewAsync(new TableViewCellSlot(3, 1), mixedKinds: true);
+
+        for (var round = 0; round < 3; round++)
+        {
+            await PressAsync(VirtualKey.End, ctrl: true);
+            AssertFocusedCell(tableView, new TableViewCellSlot(RowCount - 1, ColumnCount - 1));
+
+            await PressAsync(VirtualKey.Home, ctrl: true);
+            AssertFocusedCell(tableView, new TableViewCellSlot(0, 0));
+        }
+    }
+
+    [UITestMethod]
+    public async Task EndThenDownAtOnce_KeepsTheFocusInTheTable()
+    {
+        var tableView = await CreateTableViewAsync(new TableViewCellSlot(3, 1), mixedKinds: true);
+
+        await PressAsync(VirtualKey.End, delay: 0);
+        await PressAsync(VirtualKey.Down);
+
+        AssertFocusedCell(tableView, new TableViewCellSlot(4, ColumnCount - 1));
+    }
+
     [UITestMethod]
     public async Task ADerivedTable_SeesEachKeyOnce()
     {
@@ -89,10 +151,12 @@ public class ScrollKeysMoveTheCurrentCellTests
     private static void AssertFocusedCell(TableView tableView, TableViewCellSlot slot)
     {
         Assert.AreEqual(slot, tableView.CurrentCellSlot);
-        Assert.AreEqual(slot, (FocusManager.GetFocusedElement(tableView.XamlRoot!) as TableViewCell)?.Slot, "The focus is not on the current cell.");
+        var focused = FocusManager.GetFocusedElement(tableView.XamlRoot!) as DependencyObject;
+        var focusedCell = focused as TableViewCell ?? focused?.FindAscendant<TableViewCell>(); // a check box takes the focus in its cell
+        Assert.AreEqual(slot, focusedCell?.Slot, "The focus is not on the current cell.");
     }
 
-    private static async Task PressAsync(VirtualKey key, bool ctrl = false)
+    private static async Task PressAsync(VirtualKey key, bool ctrl = false, int delay = 1000)
     {
         var injector = InputInjector.TryCreate();
         Assert.IsNotNull(injector);
@@ -107,7 +171,7 @@ public class ScrollKeysMoveTheCurrentCellTests
 
         injector.InjectKeyboardInput(keys);
 
-        await Task.Delay(1000);
+        await Task.Delay(delay);
     }
 
     private static InjectedInputKeyboardInfo Key(VirtualKey key, bool up = false)
@@ -115,28 +179,29 @@ public class ScrollKeysMoveTheCurrentCellTests
         return new() { VirtualKey = (ushort)key, KeyOptions = up ? InjectedInputKeyOptions.KeyUp : InjectedInputKeyOptions.None };
     }
 
-    private async Task<KeyLogTableView> CreateTableViewAsync(TableViewCellSlot start)
+    private async Task<KeyLogTableView> CreateTableViewAsync(TableViewCellSlot start, bool mixedKinds = false, int rowCount = RowCount)
     {
         var tableView = new KeyLogTableView
         {
             Width = 400,
             Height = 300,
             AutoGenerateColumns = false,
-            ItemsSource = Enumerable.Range(0, RowCount).Select(i => new Item { Name = $"Item {i}" }).ToList()
+            ItemsSource = Enumerable.Range(0, rowCount).Select(i => new Item { Name = $"Item {i}" }).ToList()
         };
 
         for (var i = 0; i < ColumnCount; i++)
         {
-            tableView.Columns.Add(new TableViewTextColumn
-            {
-                Header = $"C{i}",
-                Width = new GridLength(150),
-                Binding = new Binding { Path = new PropertyPath(nameof(Item.Name)) }
-            });
+            TableViewBoundColumn column = mixedKinds && i >= ColumnCount / 2 ? new TableViewCheckBoxColumn() : new TableViewTextColumn();
+            column.Header = $"C{i}";
+            column.Width = new GridLength(150);
+            column.Binding = new Binding { Path = new PropertyPath(column is TableViewCheckBoxColumn ? nameof(Item.IsDone) : nameof(Item.Name)) };
+            tableView.Columns.Add(column);
         }
 
         _tableView = tableView;
-        await UnitTestApp.Current.MainWindow.LoadTestContentAsync(tableView);
+        // The button is where the focus goes when the table loses it.
+        _content = new StackPanel { Children = { tableView, new Button { Content = "After" } } };
+        await UnitTestApp.Current.MainWindow.LoadTestContentAsync(_content);
         await Task.Delay(200);
         tableView.CurrentCellSlot = start;
         await Task.Delay(500);
@@ -159,6 +224,7 @@ public class ScrollKeysMoveTheCurrentCellTests
     private sealed class Item
     {
         public string Name { get; set; } = string.Empty;
+        public bool IsDone { get; set; }
     }
 }
 #endif

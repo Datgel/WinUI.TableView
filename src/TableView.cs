@@ -1237,6 +1237,55 @@ public partial class TableView : Control
         return _slotAwaitingFocus == slot && this.IsFocusWithin();
     }
 
+    // Datgel fork (DH-8706): the cell that has the focus while _slotAwaitingFocus is brought into view. Its row keeps it: hiding
+    // or removing the element with the focus makes Uno move the focus out of the table, which then looks like a choice.
+    private TableViewCellSlot? _slotHoldingFocus;
+
+    /// <summary>
+    /// Records where the focus is when the current cell starts to move, or that it is not in the table.
+    /// </summary>
+    private void BeginFocusMove(TableViewCellSlot? newSlot, bool hadFocus)
+    {
+        _slotAwaitingFocus = hadFocus ? newSlot : null;
+
+        if (_slotAwaitingFocus is null)
+        {
+            EndFocusMove();
+        }
+        else if (XamlRoot is { } xamlRoot && FocusManager.GetFocusedElement(xamlRoot) is DependencyObject focused)
+        {
+            // Not the current cell before this move: a quick second move starts before the first one took the focus.
+            var cell = focused as TableViewCell ?? focused.FindAscendant<TableViewCell>();
+            _slotHoldingFocus = cell?.TableView == this ? cell.Slot : _slotHoldingFocus;
+        }
+    }
+
+    /// <summary>
+    /// Lets the row that kept the focused cell give it up, unless the focus is still there.
+    /// </summary>
+    private void EndFocusMove()
+    {
+        if (_slotHoldingFocus is not { } slot)
+        {
+            return;
+        }
+
+        _slotHoldingFocus = null;
+
+        if (ContainerFromIndex(slot.Row) is TableViewRow row && !row.IsFocusWithin())
+        {
+            row.SyncCells();
+        }
+    }
+
+    /// <summary>
+    /// Gets the visible-column index of the cell a row keeps because the focus has not left it yet, or -1.
+    /// </summary>
+    internal int GetFocusedColumnIndex(int rowIndex)
+    {
+        return _slotHoldingFocus is { } slot && slot.Row == rowIndex && rowIndex >= 0 ? slot.Column : -1;
+    }
+
     /// <summary>
     /// Moves to the next or previous cell on Tab. Returns <see langword="false"/> when the key is left to move
     /// focus out of the table: with Ctrl, without cells to step through, and past the first or last cell

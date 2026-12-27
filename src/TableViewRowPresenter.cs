@@ -884,7 +884,7 @@ public partial class TableViewRowPresenter : Control
 
     // Cells kept hidden in the scrollable panel, each for a column of its own kind (Datgel DH-8706): a jump sideways
     // between columns of different kinds then neither makes elements nor takes any out of the row.
-    private const int MaxParkedCells = 16;
+    private const int MaxParkedCells = 0;
     private readonly List<TableViewCell> _parkedCells = [];
 
     private bool CanPark(bool isFrozen)

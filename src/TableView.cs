@@ -546,6 +546,29 @@ public partial class TableView : Control
 
         return false;
     }
+#else
+    /// <summary>
+    /// Datgel fork (DH-8706): offers the table the keys Uno's ScrollViewer scrolls on, as they bubble past the row host.
+    /// </summary>
+    /// <remarks>
+    /// Uno's ScrollViewer marks Home, End, Page Up and Page Down handled when it scrolls, so they never got as far as
+    /// <see cref="OnKeyDown"/>: the rows moved and the current cell stayed behind, out of view. The key goes through
+    /// <see cref="OnKeyDown"/> rather than straight to the navigation, so a derived table still sees it first. Every other
+    /// key is left to bubble there, as is an arrow key during an edit, which the table does not use.
+    /// </remarks>
+    private void OnRowsHostKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Handled)
+        {
+            return;
+        }
+
+        if (e.Key is VirtualKey.Home or VirtualKey.End or VirtualKey.PageUp or VirtualKey.PageDown
+            || (!IsEditing && e.Key is VirtualKey.Up or VirtualKey.Down or VirtualKey.Left or VirtualKey.Right))
+        {
+            OnKeyDown(e);
+        }
+    }
 #endif
 
     /// <inheritdoc/>

@@ -817,6 +817,32 @@ public partial class TableViewCell : ContentControl
     internal bool IsInFrozenPanel { get; set; }
 
     /// <summary>
+    /// Gets a value indicating whether the row keeps the cell hidden, for a column of its kind that comes into view.
+    /// </summary>
+    internal bool IsParked { get; private set; }
+
+    /// <summary>
+    /// Hides the cell in its row, or shows it again. Hidden, it shows no item, so that a row which takes another
+    /// item does not bind it. A cell taken out of the row instead would have each of its elements disconnected from
+    /// any screen reader, which takes far longer than drawing it (Datgel DH-8706).
+    /// </summary>
+    internal void SetParked(bool isParked)
+    {
+        IsParked = isParked;
+
+        if (isParked)
+        {
+            Visibility = Visibility.Collapsed;
+            DataContext = null;
+        }
+        else
+        {
+            ClearValue(DataContextProperty);
+            ClearValue(VisibilityProperty);
+        }
+    }
+
+    /// <summary>
     /// Gets or sets which place of its column the cell shows; 0 unless the column was added more than once.
     /// </summary>
     internal int ColumnOccurrence { get; set; }

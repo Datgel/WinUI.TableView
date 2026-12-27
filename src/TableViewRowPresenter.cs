@@ -805,10 +805,6 @@ public partial class TableViewRowPresenter : Control
             }
         }
 
-        // Datgel fork (DH-8706): a step of a few columns, as Tab makes, refills the cells that leave, whatever their kind, rather
-        // than make new ones. Hiding them pays off only for a jump, which replaces most of the row.
-        _isSmallStep = _leavingCells.Count * 2 < Cells.Count;
-
         foreach (var cell in _leavingCells)
         {
             Forget(cell);
@@ -891,7 +887,6 @@ public partial class TableViewRowPresenter : Control
     // between columns of different kinds then neither makes elements nor takes any out of the row.
     private const int MaxParkedCells = 16;
     private readonly List<TableViewCell> _parkedCells = [];
-    private bool _isSmallStep;
 
     private bool CanPark(bool isFrozen)
     {
@@ -912,9 +907,15 @@ public partial class TableViewRowPresenter : Control
         }
 
         // Datgel fork (DH-8706): a cell of the same kind of column first, as only that one can keep the content it has.
-        if (FindLeavingCell(column, isFrozen, ofAnyKind: !CanPark(isFrozen)) is >= 0 and var leavingIndex)
+        if (FindLeavingCell(column, isFrozen) is >= 0 and var leavingIndex)
         {
-            TakeLeavingCell(leavingIndex, column, index, occurrence);
+            var leaving = _leavingCells[leavingIndex];
+
+            _leavingCells.RemoveAt(leavingIndex);
+            leaving.ColumnOccurrence = occurrence;
+            leaving.Reuse(column, index, wasDetached: false);
+            _cellsByColumn[(column, occurrence)] = leaving;
+            ApplyCellState(leaving);
             frozenChanged |= isFrozen;
 
             return true;
@@ -932,14 +933,6 @@ public partial class TableViewRowPresenter : Control
             _cellsByColumn[(column, occurrence)] = cell;
             _cells = null;
             ApplyCellState(cell);
-
-            return true;
-        }
-
-        if (_isSmallStep && FindLeavingCell(column, isFrozen, ofAnyKind: true) is >= 0 and var otherKindIndex)
-        {
-            TakeLeavingCell(otherKindIndex, column, index, occurrence);
-            frozenChanged |= isFrozen;
 
             return true;
         }
@@ -965,24 +958,10 @@ public partial class TableViewRowPresenter : Control
     }
 
     /// <summary>
-    /// Gives a leaving cell to a column. It stays in its panel.
+    /// Finds the leaving cell of a panel to give to a column: the last one of the same kind of column, else, when the
+    /// row can keep no more cells hidden, the last one.
     /// </summary>
-    private void TakeLeavingCell(int leavingIndex, TableViewColumn column, int index, int occurrence)
-    {
-        var cell = _leavingCells[leavingIndex];
-
-        _leavingCells.RemoveAt(leavingIndex);
-        cell.ColumnOccurrence = occurrence;
-        cell.Reuse(column, index, wasDetached: false);
-        _cellsByColumn[(column, occurrence)] = cell;
-        ApplyCellState(cell);
-    }
-
-    /// <summary>
-    /// Finds the leaving cell of a panel to give to a column: the last one of the same kind of column, else, when
-    /// <paramref name="ofAnyKind"/>, the last one.
-    /// </summary>
-    private int FindLeavingCell(TableViewColumn column, bool isFrozen, bool ofAnyKind)
+    private int FindLeavingCell(TableViewColumn column, bool isFrozen)
     {
         var found = -1;
 
@@ -999,7 +978,7 @@ public partial class TableViewRowPresenter : Control
             }
         }
 
-        return ofAnyKind ? found : -1;
+        return CanPark(isFrozen) ? -1 : found;
     }
 
     private static bool IsOfKind(TableViewCell cell, TableViewColumn column)

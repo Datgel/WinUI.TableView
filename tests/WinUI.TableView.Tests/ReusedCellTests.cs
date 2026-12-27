@@ -84,6 +84,43 @@ public class ReusedCellTests
         }
     }
 
+    /// <summary>Datgel DH-8706: a step of a few columns, as Tab makes, gives the cells that leave to columns of another kind too.</summary>
+    [UITestMethod]
+    public async Task A_small_step_to_columns_of_another_kind_makes_no_new_cell()
+    {
+        var tableView = await CreateTableViewAsync(new Counter(), takesOver: true, otherKindFrom: ColumnCount / 2);
+        var row = (TableViewRow)tableView.ContainerFromIndex(0)!;
+        var edge = ColumnCount / 2 * 100d;
+
+        // The last columns of the first kind fill the view, and the row has hidden nothing.
+        for (var offset = 100d; row.Cells.Max(c => c.Index) < ColumnCount / 2 - 1; offset += 100d)
+        {
+            Assert.IsTrue(offset < edge, "control: the view must stop before the other kind.");
+            await StepAsync(offset);
+        }
+
+        var cells = row.Cells.ToHashSet();
+        var made = 0;
+        var otherKind = 0;
+
+        for (var offset = tableView.HorizontalOffset + 100d; offset <= edge; offset += 100d)
+        {
+            await StepAsync(offset);
+            made += row.Cells.Count(cells.Add);
+            otherKind = row.Cells.Count(c => c.Index >= ColumnCount / 2);
+        }
+
+        Assert.IsTrue(otherKind > 1, "control: columns of the other kind must have come into view.");
+        Assert.IsTrue(made <= 2, $"{made} new cells for a few small steps.");
+        AssertShowsItsColumns(tableView);
+
+        async Task StepAsync(double offset)
+        {
+            tableView.SetValue(TableView.HorizontalOffsetProperty, offset);
+            await SettleAsync();
+        }
+    }
+
     /// <summary>A hidden cell is no cell of the row, takes no room, and shows no item.</summary>
     [UITestMethod]
     public async Task A_cell_kept_for_later_is_hidden_and_bound_to_nothing()

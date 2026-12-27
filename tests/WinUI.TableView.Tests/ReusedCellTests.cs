@@ -57,12 +57,12 @@ public class ReusedCellTests
         var tableView = await CreateTableViewAsync(counter, takesOver: true, otherKindFrom: ColumnCount / 2);
         var row = (TableViewRow)tableView.ContainerFromIndex(0)!;
         var atStart = row.Cells.Select(c => c.Content).ToHashSet();
-        await JumpAsync(2000d);
-        Assert.IsTrue(row.Cells.All(c => c.Column is OtherKindColumn), "control: only columns of the other kind are in view.");
+        await JumpAsync(3000d);
+        Assert.IsTrue(row.Cells.All(c => c.Column is OtherKindColumn), "control: only columns of the other kind are near the view.");
         await JumpAsync(0d);
         counter.Generated = counter.TakenOver = 0;
 
-        await JumpAsync(2000d);
+        await JumpAsync(3000d);
         AssertShowsItsColumns(tableView);
         await JumpAsync(0d);
 

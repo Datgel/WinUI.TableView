@@ -78,9 +78,26 @@ public class ScrollKeysMoveTheCurrentCellTests
     }
 
     /// <summary>
-    /// A row hides the cells of the columns that went out of view, the one with the focus among them. Uno then gave the focus to
-    /// the row after it, or to the next control on the page when there was none, and the table took that for the user's choice.
+    /// The rows can take the columns now in view before the new cell has the focus, as on a page that is slow to lay out. A row
+    /// then hid the cell that still had it, Uno gave the focus to the next control on the page, and the table took that for the
+    /// user's choice.
     /// </summary>
+    [UITestMethod]
+    public async Task ColumnsInViewChangeBeforeTheNewCellHasTheFocus_KeepsTheFocusInTheTable()
+    {
+        var tableView = await CreateTableViewAsync(new TableViewCellSlot(0, 0), mixedKinds: true, rowCount: 1);
+        var last = new TableViewCellSlot(0, ColumnCount - 1);
+
+        tableView.CurrentCellSlot = last;
+        tableView.SetValue(TableView.HorizontalOffsetProperty, 2000d);
+        tableView.CompleteColumnJump();
+
+        Assert.IsTrue(tableView.IsFocusWithin(), "The focus left the table while the current cell was moving.");
+
+        await Task.Delay(1000);
+        AssertFocusedCell(tableView, last);
+    }
+
     [UITestMethod]
     public async Task EndAndHome_InTheOnlyRow_KeepTheFocusInTheTable()
     {

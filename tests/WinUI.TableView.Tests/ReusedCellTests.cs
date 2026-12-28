@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.VisualStudio.TestTools.UnitTesting.AppContainer;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using WinUI.TableView.AutomationPeers;
@@ -134,17 +135,31 @@ public class ReusedCellTests
 
         Assert.IsFalse(row.Cells.Contains(first));
         Assert.IsTrue(first.IsParked, "control: the cell must be kept.");
-        Assert.AreEqual(Visibility.Collapsed, first.Visibility);
+        Assert.AreEqual(Visibility.Visible, first.Visibility, "collapsing it is what is slow (DH-8706).");
+        Assert.AreEqual(0d, first.Opacity);
+        Assert.IsFalse(first.IsHitTestVisible);
+        Assert.IsTrue(first.ActualOffset.X + first.ActualWidth < 0d, "it must be out of view.");
+        Assert.IsFalse(CellsOf(row).Contains(first), "a screen reader must not find it.");
+        CollectionAssert.AreEquivalent(row.Cells.ToList(), CellsOf(row));
         Assert.AreEqual(string.Empty, ((TextBlock)first.Content).Text);
 
         tableView.SetValue(TableView.HorizontalOffsetProperty, 0d);
         await SettleAsync();
 
         var back = row.Cells.Single(c => c.Column == tableView.Columns[0]);
-        Assert.AreEqual(Visibility.Visible, back.Visibility);
+        Assert.AreEqual(1d, back.Opacity);
+        Assert.IsTrue(back.IsHitTestVisible);
+        Assert.IsTrue(CellsOf(row).Contains(back), "a screen reader must find it again.");
         Assert.AreEqual("t0", ((TextBlock)back.Content).Text);
         Assert.AreEqual(0d, back.ActualOffset.X, 0.5);
         Assert.AreEqual(100d, back.ActualWidth, 0.5);
+    }
+
+    /// <summary>The cells an accessibility client is given for a row.</summary>
+    private static List<TableViewCell> CellsOf(TableViewRow row)
+    {
+        return [.. FrameworkElementAutomationPeer.CreatePeerForElement(row).GetChildren()
+            .OfType<FrameworkElementAutomationPeer>().Select(x => x.Owner).OfType<TableViewCell>()];
     }
 
     [UITestMethod]

@@ -823,8 +823,9 @@ public partial class TableViewCell : ContentControl
 
     /// <summary>
     /// Hides the cell in its row, or shows it again. Hidden, it shows no item, so that a row which takes another
-    /// item does not bind it. A cell taken out of the row instead would have each of its elements disconnected from
-    /// any screen reader, which takes far longer than drawing it (Datgel DH-8706).
+    /// item does not bind it. It is not collapsed: a cell that is collapsed or taken out of the row has each of its elements
+    /// disconnected from every accessibility client, which takes far longer than drawing it (Datgel DH-8706). The panel
+    /// puts it out of view instead, and the row's automation peer leaves it out.
     /// </summary>
     internal void SetParked(bool isParked)
     {
@@ -832,13 +833,15 @@ public partial class TableViewCell : ContentControl
 
         if (isParked)
         {
-            Visibility = Visibility.Collapsed;
+            Opacity = 0d;
+            IsHitTestVisible = false;
             DataContext = null;
         }
         else
         {
             ClearValue(DataContextProperty);
-            ClearValue(VisibilityProperty);
+            ClearValue(IsHitTestVisibleProperty);
+            ClearValue(OpacityProperty);
         }
     }
 

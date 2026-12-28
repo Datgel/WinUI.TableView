@@ -16,6 +16,9 @@ namespace WinUI.TableView;
 /// </remarks>
 public partial class TableViewCellsPanel : Panel
 {
+    // Left of anything a table shows, where a cell the row keeps hidden waits.
+    internal const double ParkedOffset = -100_000d;
+
     private readonly List<(int Index, UIElement Element)> _placed = [];
 
     /// <summary>
@@ -36,6 +39,7 @@ public partial class TableViewCellsPanel : Panel
         {
             if (child is TableViewCell { IsParked: true })
             {
+                child.Measure(childSize); // a dirty child would keep the layout from settling
                 continue;
             }
 
@@ -65,6 +69,7 @@ public partial class TableViewCellsPanel : Panel
         {
             if (child is TableViewCell { IsParked: true })
             {
+                child.Arrange(new Rect(ParkedOffset, 0d, child.DesiredSize.Width, child.DesiredSize.Height));
                 continue;
             }
 

@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace WinUI.TableView.AutomationPeers;
 
@@ -36,6 +37,21 @@ public partial class TableViewRowAutomationPeer : FrameworkElementAutomationPeer
     /// Gets the item index of the row this peer represents.
     /// </summary>
     internal int RowIndex => _owner.Index;
+
+    /// <summary>
+    /// The row's children without the cells it keeps hidden for reuse: those show no column (Datgel DH-8706).
+    /// </summary>
+    protected override IList<AutomationPeer> GetChildrenCore()
+    {
+        var children = base.GetChildrenCore();
+
+        return children is null || !children.Any(IsHiddenCell) ? children! : [.. children.Where(x => !IsHiddenCell(x))];
+    }
+
+    private static bool IsHiddenCell(AutomationPeer peer)
+    {
+        return peer is FrameworkElementAutomationPeer { Owner: TableViewCell { IsParked: true } };
+    }
 
     /// <inheritdoc/>
     protected override string GetClassNameCore()

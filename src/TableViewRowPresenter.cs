@@ -1,5 +1,6 @@
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -783,6 +784,7 @@ public partial class TableViewRowPresenter : Control
         var focused = TableView.GetFocusedColumnIndex(TableViewRow.Index);
         var changed = false;
         var frozenChanged = false;
+        _hiddenCellsChanged = false;
 
         // Cells whose column is gone, out of view, or now on the other side of the frozen boundary.
         _leavingCells.Clear();
@@ -846,6 +848,7 @@ public partial class TableViewRowPresenter : Control
             if (CanPark(cell.IsInFrozenPanel))
             {
                 cell.SetParked(true);
+                _hiddenCellsChanged = true;
                 _parkedCells.Add(cell);
                 continue;
             }
@@ -876,7 +879,16 @@ public partial class TableViewRowPresenter : Control
             _scrollableCellsPanel.InvalidateArrange();
             InvalidateMeasure();
         }
+
+        // A cell hidden in place, or shown again, neither leaves nor enters the tree, so nothing else says that the row's children changed.
+        if (_hiddenCellsChanged)
+        {
+            _scrollableCellsPanel.InvalidateMeasure(); // a hidden cell takes no width
+            FrameworkElementAutomationPeer.FromElement(TableViewRow)?.RaiseStructureChangedEvent(AutomationStructureChangeType.ChildrenInvalidated, null);
+        }
     }
+
+    private bool _hiddenCellsChanged;
 
     // Cells whose column no longer needs one, while the cells are being synced.
     private readonly List<TableViewCell> _leavingCells = [];
@@ -927,6 +939,7 @@ public partial class TableViewRowPresenter : Control
             cell = _parkedCells[parkedIndex];
             _parkedCells.RemoveAt(parkedIndex);
             cell.SetParked(false);
+            _hiddenCellsChanged = true;
             cell.ColumnOccurrence = occurrence;
             cell.Reuse(column, index, wasDetached: true);
             _cellsByColumn[(column, occurrence)] = cell;

@@ -50,7 +50,7 @@ public partial class TableViewRowAutomationPeer : FrameworkElementAutomationPeer
 
     private static bool IsHiddenCell(AutomationPeer peer)
     {
-        return peer is FrameworkElementAutomationPeer { Owner: TableViewCell { IsParked: true } };
+        return peer is FrameworkElementAutomationPeer { Owner: TableViewCell { IsParked: true, Index: -99 } };
     }
 
     /// <inheritdoc/>

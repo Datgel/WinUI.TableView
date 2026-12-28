@@ -883,6 +883,7 @@ public partial class TableViewRowPresenter : Control
         // A cell hidden in place, or shown again, neither leaves nor enters the tree, so nothing else says that the row's children changed.
         if (_hiddenCellsChanged)
         {
+            _scrollableCellsPanel.InvalidateMeasure(); // a hidden cell takes no width
             FrameworkElementAutomationPeer.FromElement(TableViewRow)?.RaiseStructureChangedEvent(AutomationStructureChangeType.ChildrenInvalidated, null);
         }
     }

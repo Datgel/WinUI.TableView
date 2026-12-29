@@ -75,13 +75,29 @@ public partial class TableViewCell : ContentControl
         if (!e.TryGetPosition(sender, out var position)) return;
 #endif
 
+        e.Handled = RequestContext(position);
+    }
+
+    /// <summary>
+    /// Shows the context menu asked for at a position in this cell.
+    /// </summary>
+    /// <returns>True if a menu was shown.</returns>
+    internal bool RequestContext(Point position)
+    {
+        // The table focuses a new current cell only once it is in view. When the focus was outside the table, that came after
+        // the menu had opened, and closed it. A table that had the focus leaves it where it went, so take it first.
+        if (TableView is { CellContextFlyout: not null } tableView && !tableView.IsFocusWithin())
+        {
+            Focus(FocusState.Programmatic);
+        }
+
         // Select the cell before showing the Context Menu
         if (TableView is not null && TableView.ForceRowOrCellSelectionOnContextRequested && !IsSelected)
         {
             TableView.MakeSelection(Slot, false);
         }
 
-        e.Handled = TableView?.ShowCellContext(this, position) is true;
+        return TableView?.ShowCellContext(this, position) is true;
     }
 
 

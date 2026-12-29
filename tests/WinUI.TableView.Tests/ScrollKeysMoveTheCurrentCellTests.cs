@@ -105,6 +105,26 @@ public class ScrollKeysMoveTheCurrentCellTests
     }
 
     /// <summary>
+    /// Tab ends the edit and moves on. The cell that was edited took the focus back a moment later, so the next Shift+Tab
+    /// left the table.
+    /// </summary>
+    [UITestMethod]
+    public async Task TabAfterAnEdit_LeavesTheFocusOnTheNextCell()
+    {
+        var tableView = await CreateTableViewAsync(new TableViewCellSlot(3, 1));
+        tableView.ContinueEditingOnNavigation = false;
+
+        await PressAsync(VirtualKey.F2);
+        Assert.IsTrue(tableView.IsEditing, "F2 did not open an editor.");
+
+        await PressAsync(VirtualKey.Tab);
+        await Task.Delay(500);
+
+        Assert.IsFalse(tableView.IsEditing, "Tab did not end the edit.");
+        AssertFocusedCell(tableView, new TableViewCellSlot(3, 2));
+    }
+
+    /// <summary>
     /// The rows can take the columns now in view before the new cell has the focus, as on a page that is slow to lay out. A row
     /// then hid the cell that still had it, Uno gave the focus to the next control on the page, and the table took that for the
     /// user's choice.

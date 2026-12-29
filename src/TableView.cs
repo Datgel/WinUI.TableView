@@ -1959,6 +1959,9 @@ public partial class TableView : Control
         EndDragSelection();
         StopAutoScroll();
         StopColumnTimers();
+#if !WINDOWS
+        StopScrollIndicatorTimer();
+#endif
 
         CancelTouchTap();
         EndEditOfReleasedRow();

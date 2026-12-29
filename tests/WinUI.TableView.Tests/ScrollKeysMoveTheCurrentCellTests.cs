@@ -105,6 +105,23 @@ public class ScrollKeysMoveTheCurrentCellTests
     }
 
     /// <summary>
+    /// The timer that hides the scroll indicator ran on after the table was unloaded and kept the table in memory.
+    /// </summary>
+    [UITestMethod]
+    public async Task UnloadingTheTable_StopsTheScrollIndicatorTimer()
+    {
+        var tableView = await CreateTableViewAsync(new TableViewCellSlot(3, 1));
+
+        tableView.ShowHorizontalScrollIndicator();
+        Assert.IsTrue(tableView.IsScrollIndicatorTimerRunning, "The indicator was not shown, so this proves nothing.");
+
+        await UnitTestApp.Current.MainWindow.UnloadTestContentAsync(_content!);
+        _content = null;
+
+        Assert.IsFalse(tableView.IsScrollIndicatorTimerRunning, "The timer still runs after the table was unloaded.");
+    }
+
+    /// <summary>
     /// Tab ends the edit and moves on. The cell that was edited took the focus back a moment later, so the next Shift+Tab
     /// left the table.
     /// </summary>

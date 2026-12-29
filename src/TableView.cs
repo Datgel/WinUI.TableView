@@ -2995,7 +2995,7 @@ public partial class TableView : Control
 
                 if (!hadFocus || this.IsFocusWithin())
                 {
-                    row?.Focus(FocusState.Programmatic);
+                    row?.FocusRow();
                 }
             });
         }

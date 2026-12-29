@@ -64,7 +64,22 @@ public partial class TableView
             true);
     }
 
-    private void ShowHorizontalScrollIndicator()
+    /// <summary>
+    /// Gets a value indicating whether the scroll indicator is waiting to be hidden.
+    /// </summary>
+    internal bool IsScrollIndicatorTimerRunning => _hideIndicatorTimer?.IsEnabled is true;
+
+    /// <summary>
+    /// Datgel fork (DH-8706): stops waiting to hide the scroll indicator; the table is being unloaded. A running timer keeps
+    /// the table in memory, and with the pointer over the scroll bar it never stopped by itself.
+    /// </summary>
+    private void StopScrollIndicatorTimer()
+    {
+        _hideIndicatorTimer?.Stop();
+        _isPointerOverHorizontalScrollBar = false;
+    }
+
+    internal void ShowHorizontalScrollIndicator()
     {
         if (_scrollViewer?.ComputedHorizontalScrollBarVisibility is not Visibility.Visible) return;
 

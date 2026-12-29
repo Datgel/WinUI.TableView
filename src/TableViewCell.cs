@@ -75,13 +75,22 @@ public partial class TableViewCell : ContentControl
         if (!e.TryGetPosition(sender, out var position)) return;
 #endif
 
+        e.Handled = RequestContext(position);
+    }
+
+    /// <summary>
+    /// Shows the context menu asked for at a position in this cell.
+    /// </summary>
+    /// <returns>True if a menu was shown.</returns>
+    internal bool RequestContext(Point position)
+    {
         // Select the cell before showing the Context Menu
         if (TableView is not null && TableView.ForceRowOrCellSelectionOnContextRequested && !IsSelected)
         {
             TableView.MakeSelection(Slot, false);
         }
 
-        e.Handled = TableView?.ShowCellContext(this, position) is true;
+        return TableView?.ShowCellContext(this, position) is true;
     }
 
 

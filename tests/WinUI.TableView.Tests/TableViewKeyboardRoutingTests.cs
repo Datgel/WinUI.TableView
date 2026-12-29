@@ -82,6 +82,27 @@ public class TableViewKeyboardRoutingTests
     }
 
     [UITestMethod]
+    public async Task ArrowKeysDuringAnEdit_LeaveTheFocusInTheEditor()
+    {
+        var (tableView, _, _) = await CreateTableViewBetweenButtonsAsync();
+        await FocusCellAsync(tableView, new TableViewCellSlot(1, 0));
+        await PressAsync(tableView, VirtualKey.F2);
+        var editor = GetFocus(tableView) as TextBox;
+        Assert.IsNotNull(editor, $"focus is on {DescribeFocus(tableView)}");
+
+        foreach (var key in new[] { VirtualKey.Right, VirtualKey.Left, VirtualKey.Up, VirtualKey.Down })
+        {
+            editor.Select(key is VirtualKey.Right ? editor.Text.Length : 0, 0);
+            await PressAsync(tableView, key);
+            await PressAsync(tableView, key);
+
+            Assert.IsTrue(tableView.IsEditing, $"{key} ended the edit");
+            Assert.AreSame(editor, GetFocus(tableView), $"{key}: focus is on {DescribeFocus(tableView)}");
+            Assert.AreEqual(new TableViewCellSlot(1, 0), tableView.CurrentCellSlot);
+        }
+    }
+
+    [UITestMethod]
     public async Task Tab_OnAMiddleCell_MovesToTheNextCell()
     {
         var (tableView, _, _) = await CreateTableViewBetweenButtonsAsync();

@@ -282,6 +282,10 @@ public partial class TableView
 #endif
         repeater.KeyDown += OnRowsHostKeyDown;
 
+        // An ItemsRepeater moves the focus on an arrow key nobody handled. During an edit that is one the editor had no use
+        // for, and the focus went to the next cell with the editor still open. The table moves by arrow keys itself.
+        repeater.XYFocusKeyboardNavigation = Microsoft.UI.Xaml.Input.XYFocusKeyboardNavigationMode.Disabled;
+
         ConsiderLoadingMoreItems(-1);
         repeater.ElementClearing += OnRowElementClearing;
         repeater.ElementIndexChanged += OnRowElementIndexChanged;

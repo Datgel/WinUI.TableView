@@ -754,6 +754,13 @@ public partial class TableViewCell : ContentControl
 
                 var focused = XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
 
+                // Datgel fork (DH-8706): Tab and Enter end the edit and move on, and the new current cell can have the focus
+                // by now. Taking it back left the focus on a cell that is not the current one, and the next Tab left the table.
+                if (!IsCurrent && TableView?.IsFocusWithin() is true)
+                {
+                    return;
+                }
+
                 // Focus that was moved out of the table since then is not taken back.
                 if (focused is null || ReferenceEquals(focused, focusedAtEnd) || TableView?.IsFocusWithin() is true)
                 {

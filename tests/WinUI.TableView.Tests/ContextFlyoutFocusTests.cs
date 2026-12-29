@@ -28,9 +28,12 @@ public class ContextFlyoutFocusTests
     }
 
     [UITestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task CellMenu_StaysOpen_WhenItsCellBecomesTheCurrentCell(bool focusStartsInTheTable)
+    public Task CellMenu_StaysOpen_WhenTheFocusWasOutsideTheTable() => CellMenuStaysOpen(focusStartsInTheTable: false);
+
+    [UITestMethod]
+    public Task CellMenu_StaysOpen_WhenTheFocusWasInTheTable() => CellMenuStaysOpen(focusStartsInTheTable: true);
+
+    private async Task CellMenuStaysOpen(bool focusStartsInTheTable)
     {
         var flyout = new MenuFlyout { Items = { new MenuFlyoutItem { Text = "Item" } } };
         var tableView = new TableView

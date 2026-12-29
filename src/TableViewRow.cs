@@ -514,38 +514,6 @@ public partial class TableViewRow : ContentControl
     }
 
     /// <summary>
-    /// Moves the keyboard focus to the row itself, which shows the focus frame and names the row to a screen reader.
-    /// </summary>
-    /// <remarks>
-    /// Datgel fork (DH-8706): a row is a tab stop only while it has the focus. As a permanent one, every row would be a
-    /// stop of its own; as none, a table that selects rows shows nobody where the keyboard is.
-    /// </remarks>
-    internal bool FocusRow()
-    {
-        IsTabStop = true;
-
-        if (Focus(FocusState.Programmatic))
-        {
-            return true;
-        }
-
-        IsTabStop = false;
-        return false;
-    }
-
-    /// <inheritdoc/>
-    protected override void OnLostFocus(RoutedEventArgs e)
-    {
-        base.OnLostFocus(e);
-
-        // The event also comes up from the row's cells.
-        if (ReferenceEquals(e.OriginalSource, this))
-        {
-            IsTabStop = false;
-        }
-    }
-
-    /// <summary>
     /// Gets or sets a value indicating whether the row is in the table's list of realized rows.
     /// </summary>
     internal bool IsAttached { get; set; }

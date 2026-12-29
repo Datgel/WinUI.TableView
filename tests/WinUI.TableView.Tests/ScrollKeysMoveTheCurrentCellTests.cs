@@ -78,6 +78,33 @@ public class ScrollKeysMoveTheCurrentCellTests
     }
 
     /// <summary>
+    /// An arrow key the text box has no use for, at the end of its text or up and down in one line, stays with the edit.
+    /// The row host moved the focus to the next cell on it, with the editor still open.
+    /// </summary>
+    [UITestMethod]
+    public async Task ArrowKeysDuringAnEdit_LeaveTheFocusInTheEditor()
+    {
+        var start = new TableViewCellSlot(3, 1);
+        var tableView = await CreateTableViewAsync(start);
+
+        await PressAsync(VirtualKey.F2);
+        var editor = FocusManager.GetFocusedElement(tableView.XamlRoot!) as TextBox;
+        Assert.IsNotNull(editor, "F2 did not open an editor with the focus.");
+
+        foreach (var key in new[] { VirtualKey.Right, VirtualKey.Left, VirtualKey.Up, VirtualKey.Down })
+        {
+            // Twice: the first press can still move the caret or take the selection off the text.
+            editor.Select(key is VirtualKey.Right ? editor.Text.Length : 0, 0);
+            await PressAsync(key);
+            await PressAsync(key);
+
+            Assert.IsTrue(tableView.IsEditing, $"{key} ended the edit.");
+            Assert.AreSame(editor, FocusManager.GetFocusedElement(tableView.XamlRoot!), $"{key} took the focus out of the editor.");
+            Assert.AreEqual(start, tableView.CurrentCellSlot, $"{key} moved the current cell.");
+        }
+    }
+
+    /// <summary>
     /// The rows can take the columns now in view before the new cell has the focus, as on a page that is slow to lay out. A row
     /// then hid the cell that still had it, Uno gave the focus to the next control on the page, and the table took that for the
     /// user's choice.

@@ -462,6 +462,59 @@ public class TableViewColumnVirtualizationTests
     }
 
     [UITestMethod]
+    public async Task WhatAJumpLeftOut_IsFilledInAFewRowsAtATime()
+    {
+        var tableView = await CreateTableViewAsync();
+
+        tableView.SetValue(TableView.HorizontalOffsetProperty, 140 * ColumnWidth);
+        tableView.UpdateLayout();
+        tableView.StaleRowsBudget = System.TimeSpan.Zero;
+        tableView.StartFillingColumnJump();
+
+        var stale = Rows(tableView).Count(x => x.HasStaleCells);
+        Assert.IsTrue(stale > 2, $"every row has columns either side of the view to fill in, and {stale} wait");
+
+        tableView.SyncNextStaleRows();
+        Assert.AreEqual(stale - 1, Rows(tableView).Count(x => x.HasStaleCells), "a step without time to spare fills one row");
+
+        await Task.Delay(1000);
+        tableView.UpdateLayout();
+
+        foreach (var row in Rows(tableView))
+        {
+            Assert.IsFalse(row.HasStaleCells, $"row {row.Index} was never filled in");
+            Assert.IsNotNull(row.GetCell(142), $"row {row.Index}");
+        }
+
+        await UnitTestApp.Current.MainWindow.UnloadTestContentAsync(tableView);
+    }
+
+    [UITestMethod]
+    public async Task ASecondJumpWhileTheFirstIsFilledIn_EndsWithTheColumnsInView()
+    {
+        var tableView = await CreateTableViewAsync();
+
+        tableView.StaleRowsBudget = System.TimeSpan.Zero;
+        tableView.SetValue(TableView.HorizontalOffsetProperty, 140 * ColumnWidth);
+        tableView.UpdateLayout();
+        tableView.StartFillingColumnJump();
+        tableView.SyncNextStaleRows();
+        tableView.SetValue(TableView.HorizontalOffsetProperty, 0d);
+        tableView.UpdateLayout();
+        await Task.Delay(1500);
+        tableView.UpdateLayout();
+
+        foreach (var row in Rows(tableView))
+        {
+            Assert.IsFalse(row.HasStaleCells, $"row {row.Index} was never filled in");
+            Assert.IsNotNull(row.GetCell(0), $"row {row.Index} lacks the first column");
+            Assert.IsNull(row.GetCell(142), $"row {row.Index} kept a column far out of view");
+        }
+
+        await UnitTestApp.Current.MainWindow.UnloadTestContentAsync(tableView);
+    }
+
+    [UITestMethod]
     public async Task ColumnAddedTwice_HasACellAndAHeaderInBothPlaces()
     {
         var tableView = new TableView { Width = 500, Height = 300, AutoGenerateColumns = false };

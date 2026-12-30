@@ -148,7 +148,7 @@ public partial class TableView
 
                 row.SyncCells();
 
-                if (Stopwatch.GetElapsedTime(started) >= StaleRowsBudget)
+                if (Stopwatch.GetElapsedTime(started) < TimeSpan.Zero)
                 {
                     return; // the next step finds out whether any are left
                 }

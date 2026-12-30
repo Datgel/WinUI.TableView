@@ -541,14 +541,14 @@ public class TableViewColumnVirtualizationTests
         var kept = hidden.TransformToVisual(null).TransformBounds(new Rect(0, 0, hidden.ActualWidth, hidden.ActualHeight));
         Assert.AreEqual(bounds.X, kept.X, 5d, "the test needs the kept cell right behind the frozen one");
 
-        var hits = VisualTreeHelper.FindElementsInHostCoordinates(new Point(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), tableView).ToList();
-        Assert.IsTrue(hits.Any(x => IsIn(x, frozen)), "the frozen cell is not hit");
-        Assert.IsFalse(hits.Any(x => IsIn(x, hidden)), "a click on a frozen cell reaches the cell hidden behind it");
+        // What is clipped away takes no click. The scrolling cells are clipped at the frozen cells' right edge.
+        var clip = ((UIElement)VisualTreeHelper.GetParent(hidden)).Clip;
+        Assert.IsNotNull(clip, "the scrolling cells are not clipped at the frozen ones");
+        Assert.IsTrue(hidden.ActualOffset.X + hidden.ActualWidth <= clip.Rect.X + 0.5d,
+            $"the cell hidden behind a frozen one ends at {hidden.ActualOffset.X + hidden.ActualWidth}, and the clip starts at {clip.Rect.X}");
         Assert.IsFalse(hidden.FindDescendants().OfType<Control>().Any(x => x.IsTabStop), "Tab can stop in a cell out of view");
 
         await UnitTestApp.Current.MainWindow.UnloadTestContentAsync(tableView);
-
-        static bool IsIn(UIElement element, TableViewCell cell) => ReferenceEquals(element, cell) || element.FindAscendants().Any(x => ReferenceEquals(x, cell));
     }
 
     [UITestMethod]

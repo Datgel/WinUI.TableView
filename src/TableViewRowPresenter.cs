@@ -217,9 +217,9 @@ public partial class TableViewRowPresenter : Control
         var start = TableView.HorizontalOffset;
         var end = start + viewportWidth - left - (_frozenCellsPanel.ActualOffset.X + _frozenCellsPanel.ActualWidth);
 
-        // The cells' content stays in the layout (isNearView). The row has cells only for the columns in or near the view, so
-        // leaving content out saves next to nothing, and collapsing it disconnects each of its elements from every accessibility
-        // client: that took a third of the time of a jump sideways (Datgel DH-8706).
+        // Content lays out just before its column scrolls into view, not on the frame it appears.
+        const double LayoutLead = 200d;
+
         var columns = TableView.Columns as TableViewColumnsCollection;
         var firstOffset = columns?.GetVisibleColumnOffset(Math.Clamp(TableView.FrozenColumnCount, 0, columns.VisibleColumns.Count)) ?? 0d;
 
@@ -242,7 +242,10 @@ public partial class TableViewRowPresenter : Control
                 right = columns.GetVisibleColumnOffset(index + 1) - firstOffset;
             }
 
-            SetCellInView(cell, isInView: !cullCells || (right >= start && x <= end), isNearView: true);
+            SetCellInView(
+                cell,
+                isInView: !cullCells || (right >= start && x <= end),
+                isNearView: !cullCells || (right >= start - LayoutLead && x <= end + LayoutLead));
         }
 
         static void SetCellInView(UIElement element, bool isInView, bool isNearView)

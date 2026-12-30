@@ -490,6 +490,30 @@ public class TableViewColumnVirtualizationTests
     }
 
     [UITestMethod]
+    public async Task AJump_CollapsesNoCellsContent()
+    {
+        var tableView = await CreateTableViewAsync();
+        var collapsed = 0;
+
+        foreach (var presenter in Rows(tableView).SelectMany(x => x.Cells).SelectMany(x => x.FindDescendants().OfType<ContentPresenter>()))
+        {
+            presenter.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (sender, _) =>
+                collapsed += ((ContentPresenter)sender).Visibility is Visibility.Collapsed ? 1 : 0);
+        }
+
+        // The rows above and below the view keep their cells of the old columns until the jump is filled in.
+        tableView.SetValue(TableView.HorizontalOffsetProperty, 140 * ColumnWidth);
+        tableView.UpdateLayout();
+        Assert.IsTrue(Rows(tableView).Any(x => x.HasStaleCells), "a row should still have cells that are far out of view");
+        await Task.Delay(1000);
+        tableView.UpdateLayout();
+
+        Assert.AreEqual(0, collapsed, "an element that is collapsed is disconnected from every accessibility client");
+
+        await UnitTestApp.Current.MainWindow.UnloadTestContentAsync(tableView);
+    }
+
+    [UITestMethod]
     public async Task ASecondJumpWhileTheFirstIsFilledIn_EndsWithTheColumnsInView()
     {
         var tableView = await CreateTableViewAsync();

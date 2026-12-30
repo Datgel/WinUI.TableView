@@ -1,11 +1,13 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.VisualStudio.TestTools.UnitTesting.AppContainer;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Windows.Foundation;
 using WinUI.TableView.AutomationPeers;
 using WinUI.TableView.Extensions;
 
@@ -485,6 +487,66 @@ public class TableViewColumnVirtualizationTests
             Assert.IsFalse(row.HasStaleCells, $"row {row.Index} was never filled in");
             Assert.IsNotNull(row.GetCell(142), $"row {row.Index}");
         }
+
+        await UnitTestApp.Current.MainWindow.UnloadTestContentAsync(tableView);
+    }
+
+    [UITestMethod]
+    public async Task AJump_CollapsesNoCellsContent()
+    {
+        var tableView = await CreateTableViewAsync();
+        var collapsed = 0;
+
+        foreach (var presenter in Rows(tableView).SelectMany(x => x.Cells).SelectMany(x => x.FindDescendants().OfType<ContentPresenter>()))
+        {
+            presenter.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (sender, _) =>
+                collapsed += ((ContentPresenter)sender).Visibility is Visibility.Collapsed ? 1 : 0);
+        }
+
+        // The rows above and below the view keep their cells of the old columns until the jump is filled in.
+        tableView.SetValue(TableView.HorizontalOffsetProperty, 140 * ColumnWidth);
+        tableView.UpdateLayout();
+        Assert.IsTrue(Rows(tableView).Any(x => x.HasStaleCells), "a row should still have cells that are far out of view");
+        await Task.Delay(1000);
+        tableView.UpdateLayout();
+
+        Assert.AreEqual(0, collapsed, "an element that is collapsed is disconnected from every accessibility client");
+
+        await UnitTestApp.Current.MainWindow.UnloadTestContentAsync(tableView);
+    }
+
+    [UITestMethod]
+    public async Task ACellHiddenBehindFrozenColumns_TakesNoClickAndNoTabStop()
+    {
+        var tableView = await CreateTableViewAsync(frozenColumnCount: 4);
+        tableView.Columns.Insert(4, new TableViewCheckBoxColumn { Header = "Check", Width = new GridLength(ColumnWidth), Binding = new Binding { Path = new PropertyPath(nameof(HostItem.IsChecked)) } });
+        tableView.SelectionUnit = TableViewSelectionUnit.Cell;
+        tableView.UpdateLayout();
+        tableView.CurrentCellSlot = new TableViewCellSlot(0, 4);
+        await Task.Delay(100);
+
+        // The row keeps the current cell, which is now 300 to 400 pixels left of the scrolling columns: behind frozen column 1.
+        tableView.SetValue(TableView.HorizontalOffsetProperty, 3 * ColumnWidth);
+        tableView.UpdateLayout();
+        tableView.CompleteColumnJump();
+        tableView.UpdateLayout();
+
+        var row = Rows(tableView).Single(x => x.Index == 0);
+        var hidden = row.GetCell(4);
+        var frozen = row.GetCell(1);
+        Assert.IsNotNull(hidden, "the current cell should be kept");
+        Assert.IsNotNull(frozen);
+
+        var bounds = frozen.TransformToVisual(null).TransformBounds(new Rect(0, 0, frozen.ActualWidth, frozen.ActualHeight));
+        var kept = hidden.TransformToVisual(null).TransformBounds(new Rect(0, 0, hidden.ActualWidth, hidden.ActualHeight));
+        Assert.AreEqual(bounds.X, kept.X, 5d, "the test needs the kept cell right behind the frozen one");
+
+        // What is clipped away takes no click. The scrolling cells are clipped at the frozen cells' right edge.
+        var clip = ((UIElement)VisualTreeHelper.GetParent(hidden)).Clip;
+        Assert.IsNotNull(clip, "the scrolling cells are not clipped at the frozen ones");
+        Assert.IsTrue(hidden.ActualOffset.X + hidden.ActualWidth <= clip.Rect.X + 0.5d,
+            $"the cell hidden behind a frozen one ends at {hidden.ActualOffset.X + hidden.ActualWidth}, and the clip starts at {clip.Rect.X}");
+        Assert.IsFalse(hidden.FindDescendants().OfType<Control>().Any(x => x.IsTabStop), "Tab can stop in a cell out of view");
 
         await UnitTestApp.Current.MainWindow.UnloadTestContentAsync(tableView);
     }

@@ -38,7 +38,7 @@ public partial class TableView
         if (_columnsIdleTimer is null)
         {
             _columnsIdleTimer = new DispatcherTimer { Interval = ColumnsIdleDelay };
-            _columnsIdleTimer.Tick += (_, _) => CompleteColumnJump();
+            _columnsIdleTimer.Tick += (_, _) => StartFillingColumnJump();
         }
 
         _columnsIdleTimer.Stop();
@@ -52,15 +52,110 @@ public partial class TableView
     internal void CompleteColumnJump()
     {
         _columnsIdleTimer?.Stop();
+        AskForLeadColumns();
+        SyncStaleRows();
+        UpdateRealizedColumns();
+    }
 
+    private void AskForLeadColumns()
+    {
         if (_realizedColumnsLayout is not null && _realizedColumns.Last >= _realizedColumns.First)
         {
             _isLeadPending = true;
             _realizedColumnsKey = null;
         }
+    }
 
-        SyncStaleRows();
-        UpdateRealizedColumns();
+    /// <summary>
+    /// Does what <see cref="CompleteColumnJump"/> does, a few rows at a time (Datgel DH-8706). In one go it took as long as
+    /// the jump itself, so a large table stood still twice.
+    /// </summary>
+    internal void StartFillingColumnJump()
+    {
+        _columnsIdleTimer?.Stop();
+
+        if (_isResizePreviewActive || IsHorizontalThumbTracking)
+        {
+            CompleteColumnJump();
+            return;
+        }
+
+        AskForLeadColumns();
+
+        var range = RealizedColumns;
+        var headerRange = RealizedHeaderColumns;
+
+        if (_syncedHeaderColumns != headerRange)
+        {
+            _syncedHeaderColumns = headerRange;
+            _headerRow?.SyncHeaders();
+        }
+
+        if (_syncedColumns != range)
+        {
+            _syncedColumns = range;
+
+            foreach (var row in _rows)
+            {
+                row.HasStaleCells = true;
+            }
+
+            _hasStaleRows = true;
+        }
+
+        QueueStaleRows();
+    }
+
+    private void QueueStaleRows()
+    {
+        if (_hasStaleRows && !_areStaleRowsQueued)
+        {
+            _areStaleRowsQueued = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                _areStaleRowsQueued = false;
+
+                if (IsLoaded)
+                {
+                    SyncNextStaleRows();
+                    QueueStaleRows();
+                }
+            });
+        }
+    }
+
+    private bool _areStaleRowsQueued;
+
+    /// <summary>
+    /// Gets or sets how long one step may spend on rows a jump left out. It fills at least one row; laying them out comes on top.
+    /// </summary>
+    internal TimeSpan StaleRowsBudget { get; set; } = TimeSpan.FromMilliseconds(8);
+
+    /// <summary>
+    /// Brings the cells of a few of the rows a jump left out in line with the columns in view, the rows in view first.
+    /// </summary>
+    internal void SyncNextStaleRows()
+    {
+        var started = Stopwatch.GetTimestamp();
+
+        foreach (var isInView in new[] { true, false })
+        {
+            foreach (var row in _rows)
+            {
+                if (!row.HasStaleCells || IsRowInView(row) != isInView)
+                {
+                    continue;
+                }
+
+                row.SyncCells();
+
+                if (Stopwatch.GetElapsedTime(started) >= StaleRowsBudget)
+                {
+                    return; // the next step finds out whether any are left
+                }
+            }
+        }
+
+        _hasStaleRows = false;
     }
 
     /// <summary>

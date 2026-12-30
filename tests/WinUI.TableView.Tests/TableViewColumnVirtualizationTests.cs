@@ -1,11 +1,13 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.VisualStudio.TestTools.UnitTesting.AppContainer;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Windows.Foundation;
 using WinUI.TableView.AutomationPeers;
 using WinUI.TableView.Extensions;
 
@@ -511,6 +513,42 @@ public class TableViewColumnVirtualizationTests
         Assert.AreEqual(0, collapsed, "an element that is collapsed is disconnected from every accessibility client");
 
         await UnitTestApp.Current.MainWindow.UnloadTestContentAsync(tableView);
+    }
+
+    [UITestMethod]
+    public async Task ACellHiddenBehindFrozenColumns_TakesNoClickAndNoTabStop()
+    {
+        var tableView = await CreateTableViewAsync(frozenColumnCount: 4);
+        tableView.Columns.Insert(4, new TableViewCheckBoxColumn { Header = "Check", Width = new GridLength(ColumnWidth), Binding = new Binding { Path = new PropertyPath(nameof(HostItem.IsChecked)) } });
+        tableView.SelectionUnit = TableViewSelectionUnit.Cell;
+        tableView.UpdateLayout();
+        tableView.CurrentCellSlot = new TableViewCellSlot(0, 4);
+        await Task.Delay(100);
+
+        // The row keeps the current cell, which is now 300 to 400 pixels left of the scrolling columns: behind frozen column 1.
+        tableView.SetValue(TableView.HorizontalOffsetProperty, 3 * ColumnWidth);
+        tableView.UpdateLayout();
+        tableView.CompleteColumnJump();
+        tableView.UpdateLayout();
+
+        var row = Rows(tableView).Single(x => x.Index == 0);
+        var hidden = row.GetCell(4);
+        var frozen = row.GetCell(1);
+        Assert.IsNotNull(hidden, "the current cell should be kept");
+        Assert.IsNotNull(frozen);
+
+        var bounds = frozen.TransformToVisual(null).TransformBounds(new Rect(0, 0, frozen.ActualWidth, frozen.ActualHeight));
+        var kept = hidden.TransformToVisual(null).TransformBounds(new Rect(0, 0, hidden.ActualWidth, hidden.ActualHeight));
+        Assert.AreEqual(bounds.X, kept.X, 5d, "the test needs the kept cell right behind the frozen one");
+
+        var hits = VisualTreeHelper.FindElementsInHostCoordinates(new Point(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), tableView).ToList();
+        Assert.IsTrue(hits.Any(x => IsIn(x, frozen)), "the frozen cell is not hit");
+        Assert.IsFalse(hits.Any(x => IsIn(x, hidden)), "a click on a frozen cell reaches the cell hidden behind it");
+        Assert.IsFalse(hidden.FindDescendants().OfType<Control>().Any(x => x.IsTabStop), "Tab can stop in a cell out of view");
+
+        await UnitTestApp.Current.MainWindow.UnloadTestContentAsync(tableView);
+
+        static bool IsIn(UIElement element, TableViewCell cell) => ReferenceEquals(element, cell) || element.FindAscendants().Any(x => ReferenceEquals(x, cell));
     }
 
     [UITestMethod]

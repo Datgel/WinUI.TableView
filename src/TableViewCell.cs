@@ -868,6 +868,25 @@ public partial class TableViewCell : ContentControl
         }
     }
 
+    // EXPERIMENT, never merge: hidden with its content, which stays bound to the item it shows.
+    internal void SetKept(bool isKept, object? item)
+    {
+        IsParked = isKept;
+
+        if (isKept)
+        {
+            Opacity = 0d;
+            IsHitTestVisible = false;
+            DataContext = item;
+        }
+        else
+        {
+            ClearValue(DataContextProperty);
+            ClearValue(IsHitTestVisibleProperty);
+            ClearValue(OpacityProperty);
+        }
+    }
+
     /// <summary>
     /// Gets or sets which place of its column the cell shows; 0 unless the column was added more than once.
     /// </summary>

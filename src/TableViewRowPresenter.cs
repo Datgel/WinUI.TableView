@@ -91,6 +91,7 @@ public partial class TableViewRowPresenter : Control
         _cellsByColumn.Clear();
         _spareCells.Clear();
         _parkedCells.Clear();
+        _keptCells.Clear();
         _cells = null;
 
         TableViewRow = this.FindAscendant<TableViewRow>();
@@ -838,9 +839,19 @@ public partial class TableViewRowPresenter : Control
         }
 
         // Cells no column took over.
+        var keepLimit = KeptScreens * Math.Max(1, last - Math.Max(first, frozenCount) + 1);
+
         foreach (var cell in _leavingCells)
         {
             changed = true;
+
+            if (keepLimit > 0 && !cell.IsInFrozenPanel && _scrollableCellsPanel is TableViewCellsPanel)
+            {
+                _keptCells.Add((cell, TableViewRow.Content));
+                cell.SetKept(true, TableViewRow.Content);
+                _hiddenCellsChanged = true;
+                continue;
+            }
 
             if (CanPark(cell.IsInFrozenPanel))
             {
@@ -853,6 +864,13 @@ public partial class TableViewRowPresenter : Control
             frozenChanged |= cell.IsInFrozenPanel;
             (cell.IsInFrozenPanel ? _frozenCellsPanel : _scrollableCellsPanel).Children.Remove(cell);
             _spareCells.Add(cell);
+        }
+
+        // The oldest go first.
+        while (keepLimit > 0 && _keptCells.Count > keepLimit)
+        {
+            _scrollableCellsPanel.Children.Remove(_keptCells[0].Cell);
+            _keptCells.RemoveAt(0);
         }
 
         _leavingCells.Clear();
@@ -920,6 +938,11 @@ public partial class TableViewRowPresenter : Control
             return false;
         }
 
+        if (KeptScreens > 0 && !isFrozen && _scrollableCellsPanel is TableViewCellsPanel)
+        {
+            return EnsureKeptCell(column, index, occurrence);
+        }
+
         // Datgel fork (DH-8706): a cell of the same kind of column first, as only that one can keep the content it has.
         if (FindLeavingCell(column, isFrozen, ofAnyKind: !CanPark(isFrozen)) is >= 0 and var leavingIndex)
         {
@@ -970,6 +993,45 @@ public partial class TableViewRowPresenter : Control
 
         frozenChanged |= isFrozen;
         AttachCell(cell, isFrozen);
+
+        return true;
+    }
+
+    // EXPERIMENT, never merge: how many screens of columns out of view keep their cells, content and all.
+    private static readonly int KeptScreens = int.TryParse(System.Environment.GetEnvironmentVariable("TABLEVIEW_PROBE_KEPT_SCREENS"), out var screens) ? screens : 0;
+    private readonly List<(TableViewCell Cell, object? Item)> _keptCells = [];
+
+    private bool EnsureKeptCell(TableViewColumn column, int index, int occurrence)
+    {
+        var row = TableViewRow!;
+        var at = _keptCells.FindIndex(x => ReferenceEquals(x.Cell.Column, column) && x.Cell.ColumnOccurrence == occurrence);
+
+        if (at >= 0)
+        {
+            var (kept, item) = _keptCells[at];
+            _keptCells.RemoveAt(at);
+            kept.SetKept(false, null);
+            _hiddenCellsChanged = true;
+
+            if (ReferenceEquals(item, row.Content) && kept.Width == column.ActualWidth)
+            {
+                kept.Index = index;
+            }
+            else
+            {
+                kept.Reuse(column, index, wasDetached: true);
+            }
+
+            _cellsByColumn[(column, occurrence)] = kept;
+            _cells = null;
+            ApplyCellState(kept);
+
+            return true;
+        }
+
+        var cell = row.CreateCell(column, index);
+        cell.ColumnOccurrence = occurrence;
+        AttachCell(cell, isFrozen: false);
 
         return true;
     }
@@ -1168,6 +1230,7 @@ public partial class TableViewRowPresenter : Control
         _cellsByColumn.Clear();
         _spareCells.Clear();
         _parkedCells.Clear();
+        _keptCells.Clear();
         _cells = null;
     }
 

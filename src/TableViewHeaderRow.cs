@@ -231,7 +231,11 @@ public partial class TableViewHeaderRow : Control
     /// </summary>
     private void OnColumnPropertyChanged(object? sender, TableViewColumnPropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(TableViewColumn.Visibility))
+        if (e.PropertyName is nameof(TableViewColumn.AlwaysRealizeElement))
+        {
+            SyncHeaders();
+        }
+        else if (e.PropertyName is nameof(TableViewColumn.Visibility))
         {
             // Star columns share the width a hidden column leaves, and give it back to one that is shown.
             SyncHeaders();
@@ -305,7 +309,8 @@ public partial class TableViewHeaderRow : Control
 
     /// <summary>
     /// Brings the headers in line with the columns: one for every frozen column, and one for every scrollable
-    /// column in or near the viewport (see <see cref="TableView.RealizedColumns"/>).
+    /// column in or near the viewport (see <see cref="TableView.RealizedColumns"/>). A column that keeps its cells
+    /// wherever it is scrolled to (<see cref="TableViewColumn.AlwaysRealizeElement"/>) keeps its header too.
     /// </summary>
     /// <remarks>
     /// A scrollable panel that is not a <see cref="TableViewCellsPanel"/>, as in a custom template, keeps a header
@@ -339,7 +344,7 @@ public partial class TableViewHeaderRow : Control
         foreach (var header in Headers)
         {
             var index = header.Column is { } column ? columns.GetVisibleColumnIndex(column, header.ColumnOccurrence) : -1;
-            var isWanted = index >= 0 && (index < frozenCount || (index >= first && index <= last) || !canRemove);
+            var isWanted = index >= 0 && (index < frozenCount || (index >= first && index <= last) || header.Column!.AlwaysRealizeElement || !canRemove);
 
             if (!isWanted || header.IsInFrozenPanel != (index < frozenCount))
             {
@@ -365,59 +370,16 @@ public partial class TableViewHeaderRow : Control
                 break;
             }
 
-            var column = visibleColumns[i];
+            EnsureHeader(columns, i, i < frozenCount, ref frozenChanged, ref changed);
+        }
 
-            var occurrence = columns.GetColumnOccurrence(i);
-
-            if (_headersByColumn.ContainsKey((column, occurrence)))
+        // Datgel fork (DH-8706): without its header, the cell of such a column has no name to give an accessibility client.
+        foreach (var index in columns.AlwaysRealizedColumns)
+        {
+            if (index >= frozenCount && (index < first || index > last))
             {
-                continue;
+                EnsureHeader(columns, index, isFrozen: false, ref frozenChanged, ref changed);
             }
-
-            var isFrozen = i < frozenCount;
-            TableViewColumnHeader? header = null;
-
-            // A header that is leaving the same panel stays there and takes over the column.
-            for (var j = _leavingHeaders.Count - 1; j >= 0; j--)
-            {
-                if (_leavingHeaders[j].IsInFrozenPanel == isFrozen)
-                {
-                    header = _leavingHeaders[j];
-                    _leavingHeaders.RemoveAt(j);
-                    header.ColumnOccurrence = occurrence;
-                    header.Reuse(column);
-                    break;
-                }
-            }
-
-            if (header is null)
-            {
-                header = new TableViewColumnHeader { DataContext = column, Column = column, Content = column.Header, ColumnOccurrence = occurrence };
-
-                // A column that has been sized keeps its width; a new one is sized with the others.
-                if (column.ActualWidth > 0d)
-                {
-                    header.Width = column.ActualWidth;
-                }
-
-                AddToPanel(header, isFrozen);
-            }
-
-            // A column added twice goes by its first header.
-            if (occurrence == 0)
-            {
-                column.HeaderControl = header;
-            }
-
-            _headersByColumn[(column, occurrence)] = header;
-
-            if (occurrence > 0)
-            {
-                column.EnsureHeaderStyle();
-            }
-
-            frozenChanged |= isFrozen;
-            changed = true;
         }
 
         // Headers no column took over.
@@ -431,14 +393,111 @@ public partial class TableViewHeaderRow : Control
 
         if (changed)
         {
-            if (frozenChanged)
+            ArrangeHeaders(frozenChanged);
+        }
+    }
+
+    /// <summary>
+    /// Gets the header of a column that may be out of view, making one if the column has none (Datgel DH-8706): the
+    /// current cell and a cell being edited are kept out of view, and an accessibility client may ask for their header.
+    /// It stays until the columns in view change.
+    /// </summary>
+    internal TableViewColumnHeader? RealizeHeader(TableViewColumn column, int occurrence = 0)
+    {
+        if (GetHeader(column, occurrence) is { } existing)
+        {
+            return existing;
+        }
+
+        if (TableView is null || _scrollableHeadersPanel is null || _frozenHeadersPanel is null)
+        {
+            return null;
+        }
+
+        var columns = (TableViewColumnsCollection)TableView.Columns;
+        var index = columns.GetVisibleColumnIndex(column, occurrence);
+
+        if (index < 0)
+        {
+            return null;
+        }
+
+        var frozenChanged = false;
+        var changed = false;
+        EnsureHeader(columns, index, index < TableView.FrozenColumnCount, ref frozenChanged, ref changed);
+        ArrangeHeaders(frozenChanged);
+
+        return GetHeader(column, occurrence);
+    }
+
+    private void ArrangeHeaders(bool frozenChanged)
+    {
+        if (frozenChanged)
+        {
+            EnsureStackOrder(_frozenHeadersPanel!, isFrozen: true);
+        }
+
+        EnsureStackOrder(_scrollableHeadersPanel!, isFrozen: false);
+        _scrollableHeadersPanel!.InvalidateArrange();
+    }
+
+    /// <summary>
+    /// Gives a column its header: one that is leaving the same panel, or a new one.
+    /// </summary>
+    private void EnsureHeader(TableViewColumnsCollection columns, int i, bool isFrozen, ref bool frozenChanged, ref bool changed)
+    {
+        var column = columns.VisibleColumns[i];
+
+        var occurrence = columns.GetColumnOccurrence(i);
+
+        if (_headersByColumn.ContainsKey((column, occurrence)))
+        {
+            return;
+        }
+
+        TableViewColumnHeader? header = null;
+
+        // A header that is leaving the same panel stays there and takes over the column.
+        for (var j = _leavingHeaders.Count - 1; j >= 0; j--)
+        {
+            if (_leavingHeaders[j].IsInFrozenPanel == isFrozen)
             {
-                EnsureStackOrder(_frozenHeadersPanel, isFrozen: true);
+                header = _leavingHeaders[j];
+                _leavingHeaders.RemoveAt(j);
+                header.ColumnOccurrence = occurrence;
+                header.Reuse(column);
+                break;
+            }
+        }
+
+        if (header is null)
+        {
+            header = new TableViewColumnHeader { DataContext = column, Column = column, Content = column.Header, ColumnOccurrence = occurrence };
+
+            // A column that has been sized keeps its width; a new one is sized with the others.
+            if (column.ActualWidth > 0d)
+            {
+                header.Width = column.ActualWidth;
             }
 
-            EnsureStackOrder(_scrollableHeadersPanel, isFrozen: false);
-            _scrollableHeadersPanel.InvalidateArrange();
+            AddToPanel(header, isFrozen);
         }
+
+        // A column added twice goes by its first header.
+        if (occurrence == 0)
+        {
+            column.HeaderControl = header;
+        }
+
+        _headersByColumn[(column, occurrence)] = header;
+
+        if (occurrence > 0)
+        {
+            column.EnsureHeaderStyle();
+        }
+
+        frozenChanged |= isFrozen;
+        changed = true;
     }
 
     /// <summary>

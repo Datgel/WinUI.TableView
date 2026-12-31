@@ -104,6 +104,73 @@ public class TableViewColumnVirtualizationTests
         await UnitTestApp.Current.MainWindow.UnloadTestContentAsync(tableView);
     }
 
+    // Datgel fork (DH-8706): an accessibility client reads every cell there is, so each needs a header to be named by.
+    [UITestMethod]
+    public async Task AColumnThatKeepsItsCells_KeepsItsHeader_WhereverItIsScrolledTo()
+    {
+        var tableView = await CreateTableViewAsync();
+        var kept = tableView.Columns.VisibleColumns[60];
+        kept.AlwaysRealizeElement = true;
+        tableView.UpdateLayout();
+
+        foreach (var column in new[] { 0, 150, 0 })
+        {
+            await tableView.ScrollCellIntoView(new TableViewCellSlot(0, column));
+            tableView.UpdateLayout();
+            tableView.CompleteColumnJump();
+            tableView.UpdateLayout();
+
+            var header = kept.HeaderControl;
+            Assert.IsNotNull(header, $"no header with column {column} in view");
+            Assert.AreSame(kept, header.Column);
+            Assert.AreEqual(60 * ColumnWidth, header.ActualOffset.X, 0.01);
+
+            foreach (var cell in Rows(tableView).SelectMany(x => x.Cells))
+            {
+                Assert.AreEqual(1, new TableViewCellAutomationPeer(cell).GetColumnHeaderItems().Length, $"column {cell.Index} with column {column} in view");
+            }
+
+            Assert.IsNull(tableView.Columns.VisibleColumns[100].HeaderControl, "any other column out of view needs none");
+        }
+
+        kept.AlwaysRealizeElement = false;
+        tableView.UpdateLayout();
+        Assert.IsNull(kept.HeaderControl);
+
+        await UnitTestApp.Current.MainWindow.UnloadTestContentAsync(tableView);
+    }
+
+    [UITestMethod]
+    public async Task TheCurrentCell_GetsAHeaderWhenAskedForIt_OutOfView()
+    {
+        var tableView = await CreateTableViewAsync();
+        tableView.SelectionUnit = TableViewSelectionUnit.Cell;
+        tableView.CurrentCellSlot = new TableViewCellSlot(0, 3);
+        await Task.Delay(100);
+
+        await tableView.ScrollCellIntoView(new TableViewCellSlot(1, 150));
+        tableView.UpdateLayout();
+        tableView.CompleteColumnJump();
+        tableView.UpdateLayout();
+
+        var current = Rows(tableView).OrderBy(x => x.Index).First().GetCell(3)!;
+        var column = tableView.Columns.VisibleColumns[3];
+        Assert.IsNull(column.HeaderControl);
+
+        Assert.AreEqual(1, new TableViewCellAutomationPeer(current).GetColumnHeaderItems().Length);
+        tableView.UpdateLayout();
+        Assert.IsNotNull(column.HeaderControl, "it stays while the columns in view stay");
+        Assert.AreEqual(3 * ColumnWidth, column.HeaderControl.ActualOffset.X, 0.01);
+
+        await tableView.ScrollCellIntoView(new TableViewCellSlot(1, 80));
+        tableView.UpdateLayout();
+        tableView.CompleteColumnJump();
+        tableView.UpdateLayout();
+        Assert.IsNull(column.HeaderControl, "and goes when they change");
+
+        await UnitTestApp.Current.MainWindow.UnloadTestContentAsync(tableView);
+    }
+
     [UITestMethod]
     public async Task CurrentCell_KeepsItsCell_WhenScrolledOutOfView()
     {

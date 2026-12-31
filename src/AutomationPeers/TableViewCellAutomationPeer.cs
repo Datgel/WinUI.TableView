@@ -199,7 +199,7 @@ public partial class TableViewCellAutomationPeer : FrameworkElementAutomationPee
     {
         // The header of the cell's own place, for a column that was added twice.
         if (_owner.Column is not { } column
-            || (_owner.TableView?.HeaderRow?.GetHeader(column, _owner.ColumnOccurrence) ?? (_owner.ColumnOccurrence == 0 ? column.HeaderControl : null)) is not { } headerControl)
+            || (_owner.TableView?.HeaderRow?.RealizeHeader(column, _owner.ColumnOccurrence) ?? (_owner.ColumnOccurrence == 0 ? column.HeaderControl : null)) is not { } headerControl)
         {
             return [];
         }
